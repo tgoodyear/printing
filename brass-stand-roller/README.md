@@ -16,6 +16,8 @@ The design was measured from a Scaniverse scan of the stand, `scan/2026-12-12-br
 
 No part needs supports.
 
+Sliced files: run `python scripts/slice.py --project brass-stand-roller` from the repo root. It puts all three parts on one plate and writes `sliced/brass-stand-roller-pla.gcode.3mf` (about 1 h 45 min, 44 g) and `brass-stand-roller-petg.gcode.3mf` (about 1 h 56 min). Shared settings: 4 walls, 100% zig-zag infill for the plunger's snap fingers, thin-wall detection for the spring, and a 5 mm outer brim for the tall body. 100% infill adds only about 9 minutes over 15%, since the walls already fill most of these thin parts.
+
 ## Assembly and fitting
 1. Drop the spring into the body, either end first.
 2. Push the plunger in, tail first, until it snaps past the lip (about 15 N). It does not come back out.

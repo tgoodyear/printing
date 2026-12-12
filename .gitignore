@@ -6,3 +6,5 @@ __pycache__/
 # Slicer project files and G-code are made per printer; commit STLs, not these.
 *.gcode
 *.gcode.3mf
+# Bambu Studio CLI output; sliced files are rebuilt by scripts/slice.py.
+*/sliced/

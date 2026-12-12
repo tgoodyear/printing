@@ -1,0 +1,12 @@
+{
+  "materials": ["pla", "petg"],
+  "parts": ["body", "plunger", "spring"],
+  "process": {
+    "brim_type": "outer_only",
+    "brim_width": "5",
+    "detect_thin_wall": "1",
+    "sparse_infill_density": "100%",
+    "sparse_infill_pattern": "zig-zag",
+    "wall_loops": "4"
+  }
+}
