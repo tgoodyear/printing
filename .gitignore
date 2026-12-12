@@ -1,0 +1,8 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+# Slicer project files and G-code are made per printer; commit STLs, not these.
+*.gcode
+*.gcode.3mf

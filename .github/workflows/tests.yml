@@ -1,0 +1,23 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  parts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      # Rebuild each project's parts; fail if one is broken or out/ is stale.
+      - run: |
+          for build in */build.py; do
+            python scripts/check_parts.py --project "$(dirname "$build")"
+          done
