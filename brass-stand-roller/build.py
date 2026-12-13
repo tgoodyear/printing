@@ -2,14 +2,16 @@
 
 The stand's top loop ends in two hollow brass arms whose open tips face each
 other across the front opening, about 118 mm apart. The roller spans that gap
-like a wall holder's roller: a tapered pin on each end goes into an arm's
+like a wall holder's roller: a round pin on each end goes into an arm's
 hole, and a spring inside pushes the plunger out. Squeeze it shorter to fit
 or remove it.
 
-The pins taper, so they seat in any hole from about the tip diameter up to
-the base diameter. The scan shows the left hole at about 8.5-9 mm. A hole
-bigger than the base lets the pin go in fully, and then the end face rests
-on the tube's end.
+The pins are straight cylinders with a short chamfer at the tip. A side load
+on a straight pin pushes square against the hole wall, so it cannot squeeze
+the spring and walk the pin out the way a tapered pin can. The scan shows
+the left hole at about 8.5-9 mm; the 7.5 mm pin leaves room for a smaller
+hole and for the arms not lining up exactly. The end face rests on the
+tube's end.
 
 Parts (no supports):
   body.stl     tube with the fixed pin and a lip that keeps the plunger in;
@@ -32,12 +34,13 @@ from manifold3d import CrossSection, Manifold
 p = argparse.ArgumentParser()
 p.add_argument("--out-dir", default="out")
 p.add_argument("--gap", type=float, default=118.0, help="distance between the two arm-tip faces")
-p.add_argument("--pin-len", type=float, default=7.0, help="how far each pin reaches into its hole")
-p.add_argument("--pin-base", type=float, default=8.4, help="pin diameter at the end face")
-p.add_argument("--pin-tip", type=float, default=5.0, help="pin diameter at its tip")
-p.add_argument("--travel", type=float, default=24.0, help="plunger stroke")
-p.add_argument("--preload", type=float, default=6.0, help="how much shorter than relaxed the roller sits when fitted")
-p.add_argument("--fit", type=float, default=0.3, help="radial play between sliding parts")
+p.add_argument("--pin-len", type=float, default=10.0, help="how far each pin reaches into its hole")
+p.add_argument("--pin-d", type=float, default=7.5, help="pin diameter")
+p.add_argument("--pin-chamfer", type=float, default=1.0, help="45 degree lead-in chamfer at the pin tip")
+p.add_argument("--travel", type=float, default=29.0, help="plunger stroke")
+p.add_argument("--preload", type=float, default=5.0, help="how much shorter than relaxed the roller sits when fitted")
+p.add_argument("--spring-pitch", type=float, default=3.0, help="target spacing of the spring's beams")
+p.add_argument("--fit", type=float, default=0.25, help="radial play between sliding parts")
 a = p.parse_args()
 
 SEG = 128
@@ -46,7 +49,7 @@ BORE = 18.0
 LIP_ID = 15.0
 LIP = 3.0
 SHAFT = LIP_ID - 2 * a.fit - 0.2  # plunger shaft passes the lip
-HEAD = BORE - 1.0               # barb head: 1 mm catch on the lip, 0.5 radial play
+HEAD = BORE - 0.6               # barb head: 1.2 mm catch on the lip, 0.3 radial play keeps the plunger from cocking
 HEAD_LEN = 8.0
 END_D = 16.0                    # end faces; they rest on the arm tubes (about 12.5 mm)
 END = 4.0                       # solid end of the body, between face and bore
@@ -66,9 +69,9 @@ def revolve(pts):
 
 
 def pin():
-    """Tapered pin pointing down -z from the end face at z=0, rounded tip."""
-    r0, r1, L = a.pin_base / 2, a.pin_tip / 2, a.pin_len
-    return revolve([(0, -L), (r1 - 0.6, -L), (r1, -L + 0.6), (r0, 0), (r0, 0.5), (0, 0.5)])
+    """Straight pin pointing down -z from the end face at z=0, chamfered tip."""
+    r, c, L = a.pin_d / 2, a.pin_chamfer, a.pin_len
+    return revolve([(0, -L), (r - c, -L), (r, -L + c), (r, 0.5), (0, 0.5)])
 
 
 def body():
@@ -84,8 +87,10 @@ def plunger():
                      (SHAFT / 2, Ls - HEAD_LEN), (HEAD / 2, Ls - HEAD_LEN),
                      (HEAD / 2, Ls - 3), (SHAFT / 2 - 0.6, Ls), (0, Ls)])
     # Hollow, split tail: four fingers flex in to pass the lip.
-    start = COLLAR + TAPER + 0.5
-    split = Ls - start
+    # Only the last 20 mm is split: the fingers stay stiff enough to print
+    # standing up and to need a firm push past the lip.
+    split = 20.0
+    start = Ls - split
     hollow = Manifold.cylinder(split + 1, 5.2, 5.2, SEG).translate((0, 0, start))
     slots = Manifold()
     for ang in (0, 90):
@@ -96,7 +101,7 @@ def plunger():
 SPRING_W = 13.0   # across; with SPRING_T its diagonal (14.3) passes the 15 mm lip
 SPRING_T = 6.0    # thickness; printed lying flat, so it bends within its layers
 BEAM = 1.2        # 3 perimeters at 0.4
-PITCH = 3.8
+PITCH = a.spring_pitch
 PAD = 2.5
 
 
@@ -148,10 +153,18 @@ for name, m in [("body", upside_down(body())), ("plunger", upside_down(plunger()
     assert len(m.decompose()) == 1, f"{name} is not one piece"
     t.export(out / f"{name}.stl")
     print(f"{name:8s} size {np.round(t.extents, 1)} vol {t.volume / 1000:.1f} cm3")
+# The spring is squeezed 3 mm into its room, then by the whole stroke, and
+# the plunger's hard stop is about 2 mm past that. Its gaps must not close.
+closing_room = spring.gaps * (spring.pitch - BEAM)
+needed = 3 + a.travel + 2
+if closing_room < needed:
+    raise SystemExit(f"spring bottoms out: its gaps close {closing_room:.1f} mm in all but the stroke needs "
+                     f"{needed:.1f}; use a larger --spring-pitch or less --travel")
 squeezed = L_relaxed - a.travel
 lo = squeezed + 2 * a.pin_len + 1   # pin tip to pin tip must pass between the arm faces
-print(f"relaxed {L_relaxed:.0f} mm face-to-face, fully squeezed {squeezed:.0f}; "
-      f"fits gaps about {lo:.0f}-{L_relaxed - 1:.0f} mm with the pins fully in, "
-      f"and up to {L_relaxed + a.pin_len - 3:.0f} with at least 3 mm of pin in")
+print(f"relaxed {L_relaxed:.0f} mm face-to-face, fully squeezed {squeezed:.0f} "
+      f"({squeezed + 2 * a.pin_len:.0f} pin tip to pin tip); fits gaps about {lo:.0f}-{L_relaxed - 1:.0f} mm "
+      f"with the pins fully in, and up to {L_relaxed + a.pin_len - 5:.0f} with at least 5 mm of pin in")
 print(f"spring free {spring_free} mm, {spring.gaps} gaps of {spring.pitch - BEAM:.2f} mm; closes "
-      f"{(3 + a.preload) / spring.gaps:.2f} mm/gap fitted, {(3 + a.travel) / spring.gaps:.2f} at full squeeze")
+      f"{(3 + a.preload) / spring.gaps:.2f} mm/gap fitted, {(3 + a.preload + a.pin_len) / spring.gaps:.2f} "
+      f"with one pin pushed out of its hole, {(3 + a.travel) / spring.gaps:.2f} at full squeeze")
