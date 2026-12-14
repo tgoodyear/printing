@@ -37,8 +37,10 @@ import paho.mqtt.client as mqtt
 p = argparse.ArgumentParser()
 p.add_argument("--project", required=True)
 p.add_argument("--material", default="pla", help="which sliced plate to print, as named in slice.json")
-p.add_argument("--printer", default="printer.example", help="printer host name or address")
-p.add_argument("--serial", default="PRINTER_SERIAL", help="printer serial number (MQTT topic)")
+p.add_argument("--printer", default=os.environ.get("BAMBU_PRINTER"),
+               help="printer host name or address; default: the BAMBU_PRINTER environment variable")
+p.add_argument("--serial", default=os.environ.get("BAMBU_SERIAL"),
+               help="printer serial number (MQTT topic); default: BAMBU_SERIAL, else read from the printer's certificate")
 p.add_argument("--keyvault", help="read the access code from Azure Key Vault, as VAULT/SECRET")
 p.add_argument("--slot", type=int, help="AMS slot to print from (unit * 4 + tray); default: the first loaded with the material on the sliced nozzle's side")
 p.add_argument("--external", action="store_true", help="print from the external spool on the sliced nozzle's side instead of the AMS")
@@ -48,6 +50,8 @@ p.add_argument("--no-start", action="store_true", help="upload the plate but don
 p.add_argument("--timelapse", action="store_true")
 p.add_argument("--no-bed-leveling", action="store_true")
 a = p.parse_args()
+if not a.printer:
+    p.error("set BAMBU_PRINTER or pass --printer HOST")
 
 root = Path(__file__).resolve().parent.parent
 project = (root / a.project).resolve()
@@ -80,6 +84,22 @@ def insecure_tls():
     return ctx
 
 
+def serial_from_cert():
+    """The printer's MQTT certificate names its serial number as the subject's common name."""
+    import socket
+    with socket.create_connection((a.printer, 8883), timeout=10) as raw:
+        with insecure_tls().wrap_socket(raw) as tls:
+            der = tls.getpeercert(binary_form=True)
+    # The issuer's CN comes first and the subject's last: take the last commonName (OID 2.5.4.3).
+    # Each is the OID, then a UTF8String or PrintableString tag, a short length and the text.
+    names = []
+    for m in re.finditer(rb"\x06\x03\x55\x04\x03[\x0c\x13]([\x01-\x7f])", der):
+        names.append(der[m.end():m.end() + m.group(1)[0]])
+    if not names:
+        sys.exit("pass --serial: the printer's certificate has no common name")
+    return names[-1].decode()
+
+
 class Printer:
     """MQTT session: keeps the latest merged 'print' report."""
 
@@ -92,6 +112,8 @@ class Printer:
         self.c.on_connect = self._connect
         self.c.on_message = self._message
         self.connected = threading.Event()
+        if not a.serial:
+            a.serial = serial_from_cert()
         self.c.connect(a.printer, 8883, keepalive=30)
         self.c.loop_start()
         if not self.connected.wait(10):

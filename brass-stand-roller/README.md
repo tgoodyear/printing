@@ -16,6 +16,8 @@ Each end of any roller carries half the roll's weight, so the plunger end still 
 
 ![Section of the roller fitted, and squeezed for fitting](renders/section.png)
 
+![v3 and v4 side by side, outside and cut in half, fitted between the arm tips](renders/compare.png)
+
 ## Parts
 
 | File | What it is | Print |
@@ -36,7 +38,12 @@ Sliced files: run `python scripts/slice.py --project brass-stand-roller` from th
 4. Put the body's pin fully into one arm's hole. Squeeze the plunger in about 16 mm, so its pin clears the other arm, line it up with that hole, and let go.
 5. Check that the plunger's end face touches the other arm's tube. A heavy roll can hold the plunger short by friction. If it is short, give the plunger end a push.
 
-To take it off, squeeze the plunger until its pin leaves its hole and swing that end out.
+Leave the cap on when you change a roll:
+1. Squeeze the plunger in until its pin leaves its hole, and swing that end out.
+2. Slide the empty core off and the new roll on.
+3. Refit the roller as in step 4 above.
+
+Unscrew the cap to replace the spring.
 
 Sizes:
 - The roller is 123 mm between end faces at rest. Fitting takes 16 mm of squeeze, the stroke is 20 mm, and a hard stop at 22 mm keeps the spring from being crushed.
@@ -77,6 +84,15 @@ The main flags:
 - `--thread-fit`: radial play in the cap's thread. It allows for the first layer spreading on the body's thread, which prints at the bottom.
 
 The build fails if a part is not watertight or not in one piece, if the spring's gaps would close before the hard stop, or if the stroke is too short to fit the roller.
+
+## Pictures
+
+`render.py` draws `renders/section.png` and `renders/compare.png`. It builds v4 from the current `build.py` and v3 from `build.py` at commit 8434147, so it needs a clone with full git history (`--v3-commit` picks another commit). Run it from this folder:
+
+```bash
+pip install -r ../requirements.txt -r requirements-render.txt
+python render.py --out-dir renders
+```
 
 ## Measurements
 
