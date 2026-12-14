@@ -14,7 +14,8 @@ every STL there. For each material this writes <project>/sliced/<project>-<mater
 which opens in Bambu Studio ready to send or print.
 
 The base profiles are Bambu Studio's own system presets for the printer, read from the app
-bundle with their "inherits" chains resolved, then the project's overrides applied on top.
+bundle with their "inherits" chains and "include" templates resolved, then the project's
+overrides applied on top.
 One plate, because the CLI fails to slice a project 3mf it has reloaded, so per-part settings
 on a shared plate can't be done from here.
 
@@ -67,10 +68,23 @@ def index(kind):
     return out
 
 
+META = {"name", "inherits", "include", "instantiation", "type", "from", "setting_id"}
+
+
 def resolve(idx, name):
+    """A preset with its "inherits" chain and its "include" templates merged in.
+
+    The X2D machine preset takes its start, end, layer-change, timelapse and
+    filament-change G-code from "include"d template presets (Bambu Studio reads
+    the key in PresetBundle.cpp). Without them the CLI falls back to generic
+    G-code that never loads filament from the AMS or picks an extruder.
+    """
     d = idx[name]
     merged = resolve(idx, d["inherits"]) if d.get("inherits") else {}
+    for inc in d.get("include", []):
+        merged.update({k: v for k, v in resolve(idx, inc).items() if k not in META})
     merged.update(d)
+    merged.pop("include", None)
     return merged
 
 

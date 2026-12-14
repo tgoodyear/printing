@@ -40,7 +40,19 @@ Models are built in Python with [manifold3d](https://github.com/elalish/manifold
 - **Profiles:** it uses Bambu Studio's own system presets for the X2D: the 0.4 mm nozzle, 0.20 mm Standard, Bambu PLA Pure or PETG HF, and the Textured PEI plate. The overrides from `slice.json` are applied on top.
 - **Requirement:** Bambu Studio must be installed in `/Applications`. Use `--studio` to point at it elsewhere.
 
-To print, open the sliced file in Bambu Studio, pick the printer, and click Print plate, or Send to put it on the printer's storage. If it opens on Prepare, click Slice plate first. The job then shows in Bambu Handy's history for reprinting.
+### Printing over the LAN
+
+`scripts/print.py --project <project>` sends the sliced plate straight to the printer and starts it, with no Bambu Studio. It re-slices first if the plate is older than its STLs or `slice.json`.
+
+- **Printer setup:** the printer must be in LAN Only mode with Developer Mode on (Settings → WLAN), and have a USB drive in its port, formatted as a single FAT32 or exFAT partition. The plate is uploaded to that drive over FTPS and started over MQTT; the printer's internal storage can't be written over the LAN. Use a low-profile drive: the print head can hit a full-length one.
+- **Access code:** the 8-character code from the printer's LAN Only screen, read from the environment variable `BAMBU_ACCESS_CODE` or, with `--keyvault <vault>/<secret>`, from Azure Key Vault.
+- **Filament:** each AMS feeds one nozzle, and a plate is sliced for one. The script reads both and only uses a tray on the plate's nozzle: by default the first loaded with `--material` (default `pla`), or the one given by `--slot` (AMS unit × 4 + tray). `--external` uses the external spool on that side instead. It stops if nothing suitable is loaded.
+- **Other flags:** `--status` shows the printer's state and loaded trays without sending anything. `--no-start` uploads only. `--remote-dir` uploads into a folder on the drive. `--printer` and `--serial` default to this repo's X2D. `--timelapse` and `--no-bed-leveling` set those print options.
+- **Requirement:** `pip install -r requirements.txt` (for `paho-mqtt`).
+
+It refuses to send while the printer is busy, and waits until the printer reports the job as started.
+
+To print from Bambu Studio instead, open the sliced file, pick the printer, and click Print plate, or Send to put it on the printer's storage. If it opens on Prepare, click Slice plate first. The job then shows in Bambu Handy's history for reprinting.
 
 ## Checks
 
