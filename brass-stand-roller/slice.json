@@ -1,6 +1,6 @@
 {
   "materials": ["pla", "petg"],
-  "parts": ["body", "plunger", "spring"],
+  "parts": ["body", "plunger", "cap", "spring"],
   "process": {
     "brim_type": "outer_only",
     "brim_width": "5",
