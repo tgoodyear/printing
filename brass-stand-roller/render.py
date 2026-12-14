@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 
 p = argparse.ArgumentParser()
 p.add_argument("--out-dir", default="renders")
-p.add_argument("--v3-commit", default="8434147", help="commit holding the v3 build.py")
+p.add_argument("--v3-commit", default="brass-stand-roller-v3", help="tag or commit holding the v3 build.py")
 args = p.parse_args()
 
 
