@@ -55,6 +55,8 @@ p.add_argument("--settle", type=float, default=3.0, help="seconds to wait after 
 # right edge stops short of the door glass, which shows the room outside.
 p.add_argument("--region", default="0.08,0.45,0.82,1.0", help="x0,y0,x1,y1 of the area checked, as fractions of the frame")
 a, rest = p.parse_known_args()
+if a.image and rest:
+    p.error("--image checks a saved frame, so it takes no printer arguments: " + " ".join(rest))
 
 def give_up(msg):
     """Exit 2, "could not tell", so a failure never reads as something on the bed."""
@@ -153,14 +155,20 @@ marked[roi] = ((sat[roi] > 0.40) & (val[roi] > 0.25)) | (val[roi] > 0.80)
 marked = ndimage.binary_opening(marked, structure=np.ones((9, 9), bool))
 mask_path = Path(a.mask)
 if a.learn:
-    mask_path.parent.mkdir(parents=True, exist_ok=True)
     ignore = ndimage.binary_dilation(marked, structure=np.ones((31, 31), bool))
-    Image.fromarray((ignore * 255).astype(np.uint8)).save(mask_path)
-    frame.save(a.out)
+    try:
+        mask_path.parent.mkdir(parents=True, exist_ok=True)
+        Image.fromarray((ignore * 255).astype(np.uint8)).save(mask_path)
+        frame.save(a.out)
+    except (OSError, ValueError) as e:
+        give_up(f"could not save the mask or frame: {e}")
     print(f"learned {int(ignore.sum())} px to ignore; saved {mask_path}")
     sys.exit(0)
 if mask_path.exists():
-    ignore = np.asarray(Image.open(mask_path).convert("L").resize((w, h))) > 127
+    try:
+        ignore = np.asarray(Image.open(mask_path).convert("L").resize((w, h))) > 127
+    except OSError as e:
+        give_up(f"could not read the mask {mask_path}: {e}")
     marked &= ~ignore
 else:
     print(f"note: no mask at {mask_path}; run with --learn once with the bed empty", file=sys.stderr)
@@ -176,7 +184,10 @@ draw.rectangle([X0, Y0, X1 - 1, Y1 - 1], outline=(80, 160, 255), width=2)
 for (ys, xs), area in found:
     draw.rectangle([xs.start - 6, ys.start - 6, xs.stop + 6, ys.stop + 6], outline=(255, 40, 40), width=5)
 out = Path(a.out)
-frame.save(out)
+try:
+    frame.save(out)
+except (OSError, ValueError) as e:  # ValueError: an extension PIL doesn't know
+    give_up(f"could not save the frame to {out}: {e}")
 
 if found:
     total = sum(area for _, area in found)
