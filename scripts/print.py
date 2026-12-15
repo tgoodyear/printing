@@ -12,36 +12,27 @@ the printer's state over MQTT, pick the AMS slot that holds the material,
 upload the plate over FTPS, then send the start command and wait until the
 printer reports the job.
 
-The access code (on the printer's LAN Only screen) comes from the
-BAMBU_ACCESS_CODE environment variable, or with --keyvault VAULT/SECRET from
-Azure Key Vault through the az command line.
+The access code and the printer's address are read as described in bambu.py.
 
 The FTPS upload and the project_file command follow greghesp/ha-bambulab
 (MIT), pybambu/bambu_client.py and pybambu/utils.py.
 """
 import argparse
 import ftplib
-import json
-import os
 import re
 import ssl
 import subprocess
 import sys
-import threading
 import time
 import zipfile
 from pathlib import Path
 
-import paho.mqtt.client as mqtt
+from bambu import Printer, access_code, add_printer_args, check_printer_args, insecure_tls
 
 p = argparse.ArgumentParser()
 p.add_argument("--project", required=True)
 p.add_argument("--material", default="pla", help="which sliced plate to print, as named in slice.json")
-p.add_argument("--printer", default=os.environ.get("BAMBU_PRINTER"),
-               help="printer host name or address; default: the BAMBU_PRINTER environment variable")
-p.add_argument("--serial", default=os.environ.get("BAMBU_SERIAL"),
-               help="printer serial number (MQTT topic); default: BAMBU_SERIAL, else read from the printer's certificate")
-p.add_argument("--keyvault", help="read the access code from Azure Key Vault, as VAULT/SECRET")
+add_printer_args(p)
 p.add_argument("--slot", type=int, help="AMS slot to print from (unit * 4 + tray); default: the first loaded with the material on the sliced nozzle's side")
 p.add_argument("--external", action="store_true", help="print from the external spool on the sliced nozzle's side instead of the AMS")
 p.add_argument("--remote-dir", default="", help="folder on the printer's storage to upload into, e.g. cache")
@@ -50,8 +41,7 @@ p.add_argument("--no-start", action="store_true", help="upload the plate but don
 p.add_argument("--timelapse", action="store_true")
 p.add_argument("--no-bed-leveling", action="store_true")
 a = p.parse_args()
-if not a.printer:
-    p.error("set BAMBU_PRINTER or pass --printer HOST")
+check_printer_args(p, a)
 
 root = Path(__file__).resolve().parent.parent
 project = (root / a.project).resolve()
@@ -59,99 +49,7 @@ slug = project.name
 plate = project / "sliced" / f"{slug}-{a.material}.gcode.3mf"
 
 
-def access_code():
-    code = os.environ.get("BAMBU_ACCESS_CODE")
-    if code:
-        return code
-    if a.keyvault:
-        vault, _, secret = a.keyvault.partition("/")
-        r = subprocess.run(["az", "keyvault", "secret", "show", "--vault-name", vault, "--name", secret,
-                            "--query", "value", "-o", "tsv"], capture_output=True, text=True)
-        if r.returncode == 0 and r.stdout.strip():
-            return r.stdout.strip()
-        sys.exit(f"could not read {a.keyvault} from Key Vault: {r.stderr.strip()}")
-    sys.exit("set BAMBU_ACCESS_CODE or pass --keyvault VAULT/SECRET")
-
-
-CODE = access_code()
-
-
-def insecure_tls():
-    # The printer's certificate is self-signed by Bambu and names the serial, not the host.
-    ctx = ssl.create_default_context()
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
-
-
-def serial_from_cert():
-    """The printer's MQTT certificate names its serial number as the subject's common name."""
-    import socket
-    with socket.create_connection((a.printer, 8883), timeout=10) as raw:
-        with insecure_tls().wrap_socket(raw) as tls:
-            der = tls.getpeercert(binary_form=True)
-    # The issuer's CN comes first and the subject's last: take the last commonName (OID 2.5.4.3).
-    # Each is the OID, then a UTF8String or PrintableString tag, a short length and the text.
-    names = []
-    for m in re.finditer(rb"\x06\x03\x55\x04\x03[\x0c\x13]([\x01-\x7f])", der):
-        names.append(der[m.end():m.end() + m.group(1)[0]])
-    if not names:
-        sys.exit("pass --serial: the printer's certificate has no common name")
-    return names[-1].decode()
-
-
-class Printer:
-    """MQTT session: keeps the latest merged 'print' report."""
-
-    def __init__(self):
-        self.state = {}
-        self.got = threading.Event()
-        self.c = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=f"printing-repo-{os.getpid()}")
-        self.c.username_pw_set("bblp", CODE)
-        self.c.tls_set_context(insecure_tls())
-        self.c.on_connect = self._connect
-        self.c.on_message = self._message
-        self.connected = threading.Event()
-        if not a.serial:
-            a.serial = serial_from_cert()
-        self.c.connect(a.printer, 8883, keepalive=30)
-        self.c.loop_start()
-        if not self.connected.wait(10):
-            sys.exit(f"no MQTT connection to {a.printer}:8883 (LAN Only mode on? access code right?)")
-
-    def _connect(self, client, userdata, flags, rc, props=None):
-        if rc != 0:
-            print(f"MQTT refused: {rc}", file=sys.stderr)
-            return
-        client.subscribe(f"device/{a.serial}/report")
-        self.connected.set()
-
-    def _message(self, client, userdata, msg):
-        try:
-            data = json.loads(msg.payload)
-        except ValueError:
-            return
-        if "print" in data:
-            # Only a full report (msg 0) answers pushall; incremental ones (msg 1) carry
-            # just the fields that changed (ha-bambulab pybambu/models.py), and merging one
-            # would replace nested parts such as "ams" with a fragment. Keep full reports only.
-            if data["print"].get("command") == "push_status" and data["print"].get("msg", 0) == 0:
-                self.state = data["print"]
-                self.got.set()
-
-    def publish(self, payload):
-        self.c.publish(f"device/{a.serial}/request", json.dumps(payload), qos=1).wait_for_publish(10)
-
-    def refresh(self, wait=10):
-        self.got.clear()
-        self.publish({"pushing": {"sequence_id": "0", "command": "pushall"}})
-        if not self.got.wait(wait):
-            sys.exit("the printer did not report its state")
-        return self.state
-
-    def close(self):
-        self.c.loop_stop()
-        self.c.disconnect()
+CODE = access_code(a.keyvault)
 
 
 # Two nozzle conventions (Bambu Studio DevDefs.h, SelectMachine.hpp): the printer calls
@@ -253,7 +151,7 @@ def stale():
     return any(f.stat().st_mtime > plate.stat().st_mtime for f in inputs)
 
 
-pr = Printer()
+pr = Printer(a.printer, CODE, a.serial)
 state = pr.refresh()
 loaded = trays(state)
 print(f"printer {state.get('gcode_state', '?')}, job {state.get('subtask_name') or '-'}, "
