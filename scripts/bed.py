@@ -178,6 +178,12 @@ if mask_path.exists():
     marked &= ~ignore
 else:
     print(f"note: no mask at {mask_path}; run with --learn once with the bed empty", file=sys.stderr)
+# Where the glare test may look: the plate only, so bright chamber parts
+# outside --region or in the mask don't make a print next to them read as glare.
+plate = np.zeros((h, w), bool)
+plate[roi] = True
+if mask_path.exists():
+    plate &= ~ignore
 labels, n = ndimage.label(marked)
 found, glare = [], 0
 for i, box in enumerate(ndimage.find_objects(labels), start=1):
@@ -187,7 +193,8 @@ for i, box in enumerate(ndimage.find_objects(labels), start=1):
     patch = labels == i
     if colour[patch].mean() < 0.5:
         ring = (ndimage.binary_dilation(patch, structure=np.ones((25, 25), bool))
-                & ~ndimage.binary_dilation(patch, structure=np.ones((9, 9), bool)))
+                & ~ndimage.binary_dilation(patch, structure=np.ones((9, 9), bool))
+                & plate)
         if ring.any() and np.median(val[ring]) >= a.glare:
             glare += 1
             continue
