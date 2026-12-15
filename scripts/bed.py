@@ -56,9 +56,14 @@ p.add_argument("--settle", type=float, default=3.0, help="seconds to wait after 
 p.add_argument("--region", default="0.08,0.45,0.82,1.0", help="x0,y0,x1,y1 of the area checked, as fractions of the frame")
 a, rest = p.parse_known_args()
 
-if a.image:
-    frame = Image.open(a.image).convert("RGB")
-else:
+def give_up(msg):
+    """Exit 2, "could not tell", so a failure never reads as something on the bed."""
+    print(msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def grab_frame():
+    """Take one frame from the printer's camera; any failure exits 2."""
     from bambu import Printer, access_code, add_printer_args, check_printer_args
 
     q = argparse.ArgumentParser(parents=[p], conflict_handler="resolve")
@@ -87,18 +92,35 @@ else:
         with tempfile.TemporaryDirectory() as tmp:
             grab = Path(tmp) / "frame.jpg"
             url = f"rtsps://bblp:{code}@{a.printer}:322/streaming/live/1"
-            r = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp",
-                                "-i", url, "-frames:v", "1", "-y", str(grab)],
-                               capture_output=True, text=True, timeout=60)
+            why = "no frame from the camera on port 322 (is LAN live view on, and the port reachable?)"
+            try:
+                r = subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-rtsp_transport", "tcp",
+                                    "-i", url, "-frames:v", "1", "-y", str(grab)],
+                                   capture_output=True, text=True, timeout=60)
+            except subprocess.TimeoutExpired:
+                give_up(why + ": timed out after 60 s")
+            except OSError as e:
+                give_up(f"could not run ffmpeg: {e.strerror}")
             if r.returncode or not grab.exists():
-                print("no frame from the camera on port 322 (is LAN live view on, and the port reachable?): "
-                      + r.stderr.replace(code, "<access code>").strip(), file=sys.stderr)
-                sys.exit(2)
-            frame = Image.open(grab).convert("RGB")
+                give_up(why + ": " + r.stderr.replace(code, "<access code>").strip())
+            return Image.open(grab).convert("RGB")
     finally:
         for n in turned_on:
             light(n, "off")
         pr.close()
+
+
+if a.image:
+    frame = Image.open(a.image).convert("RGB")
+else:
+    try:
+        frame = grab_frame()
+    except SystemExit as e:
+        # bambu.py's helpers exit with a message (status 1) when the access
+        # code, the MQTT connection or the printer's report is missing.
+        if isinstance(e.code, str):
+            give_up(e.code)
+        raise
 
 # Scale to a 1920-wide frame so --min-area means the same at any stream size.
 scale = 1920 / frame.width
@@ -106,8 +128,15 @@ if scale != 1:
     frame = frame.resize((1920, round(frame.height * scale)))
 hsv = np.asarray(frame.convert("HSV")).astype(float) / 255
 h, w = hsv.shape[:2]
-x0, y0, x1, y1 = [float(v) for v in a.region.split(",")]
+try:
+    x0, y0, x1, y1 = [float(v) for v in a.region.split(",")]
+except ValueError:
+    give_up("--region takes four numbers: x0,y0,x1,y1")
+if not (0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1):
+    give_up("--region needs 0 <= x0 < x1 <= 1 and 0 <= y0 < y1 <= 1")
 X0, Y0, X1, Y1 = int(x0 * w), int(y0 * h), int(x1 * w), int(y1 * h)
+if X1 <= X0 or Y1 <= Y0:
+    give_up("--region covers no pixels of the frame")
 sat, val = hsv[..., 1], hsv[..., 2]
 if val[Y0:Y1, X0:X1].mean() < 0.12:
     print("the frame is too dark to judge (chamber light off?)", file=sys.stderr)
