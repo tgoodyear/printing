@@ -19,9 +19,12 @@ How it decides: the textured PEI plate is dark grey with little colour, so the
 check marks pixels that are clearly coloured (saturation over 0.4) or near
 white, inside --region. It erases marks thinner than about 8 px, which drops
 the plate's printed outlines and its speckle, then counts what is left in
-patches of at least --min-area pixels. Black, dark grey and plate-coloured
-prints don't stand out from the plate and can be missed: look at the saved
-frame for those.
+patches of at least --min-area pixels. A patch with little colour whose
+surroundings are also bright counts as glare, not a print: light off the plate
+fades out over the textured surface, while a print ends sharply against the
+dark plate. So a white print sitting inside a patch of glare can be missed.
+Black, dark grey and plate-coloured prints don't stand out from the plate and
+can be missed too: look at the saved frame for those.
 
 Some bright things are part of the chamber, such as the sticker on the back
 wall and glare on the door frame, and stay at the same place in the frame.
@@ -50,6 +53,8 @@ p.add_argument("--min-area", type=int, default=800, help="smallest patch that co
 p.add_argument("--mask", default=str(Path.home() / ".config/printing/bed-mask.png"),
                help="places in the frame to ignore, learned with --learn")
 p.add_argument("--learn", action="store_true", help="the bed is empty: save what this frame marks as the mask")
+p.add_argument("--glare", type=float, default=0.70,
+               help="a patch with little colour is glare when the plate round it is at least this bright (0-1)")
 p.add_argument("--settle", type=float, default=3.0, help="seconds to wait after turning the chamber light on")
 # The plate's part of the frame, as fractions of its width and height. The
 # right edge stops short of the door glass, which shows the room outside.
@@ -151,7 +156,8 @@ if val[Y0:Y1, X0:X1].mean() < 0.12:
 
 marked = np.zeros((h, w), bool)
 roi = (slice(Y0, Y1), slice(X0, X1))
-marked[roi] = ((sat[roi] > 0.40) & (val[roi] > 0.25)) | (val[roi] > 0.80)
+colour = (sat > 0.40) & (val > 0.25)
+marked[roi] = colour[roi] | (val[roi] > 0.80)
 marked = ndimage.binary_opening(marked, structure=np.ones((9, 9), bool))
 mask_path = Path(a.mask)
 if a.learn:
@@ -173,11 +179,19 @@ if mask_path.exists():
 else:
     print(f"note: no mask at {mask_path}; run with --learn once with the bed empty", file=sys.stderr)
 labels, n = ndimage.label(marked)
-found = []
+found, glare = [], 0
 for i, box in enumerate(ndimage.find_objects(labels), start=1):
     area = int((labels[box] == i).sum())
-    if area >= a.min_area:
-        found.append((box, area))
+    if area < a.min_area:
+        continue
+    patch = labels == i
+    if colour[patch].mean() < 0.5:
+        ring = (ndimage.binary_dilation(patch, structure=np.ones((25, 25), bool))
+                & ~ndimage.binary_dilation(patch, structure=np.ones((9, 9), bool)))
+        if ring.any() and np.median(val[ring]) >= a.glare:
+            glare += 1
+            continue
+    found.append((box, area))
 
 draw = ImageDraw.Draw(frame)
 draw.rectangle([X0, Y0, X1 - 1, Y1 - 1], outline=(80, 160, 255), width=2)
@@ -193,4 +207,5 @@ if found:
     total = sum(area for _, area in found)
     print(f"something on the bed: {len(found)} patch(es), {total} px; see {out}")
     sys.exit(1)
-print(f"bed looks clear; frame saved to {out}")
+note = f" (ignored {glare} patch(es) of glare)" if glare else ""
+print(f"bed looks clear{note}; frame saved to {out}")
