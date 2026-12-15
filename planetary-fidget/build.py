@@ -188,18 +188,21 @@ C = a.capture
 LIP = CD + TIP - C + a.gap * np.sqrt(2)
 if not 0 < C < min(TIP - RP + M, H / 3):
     raise SystemExit(f"--capture must be between 0 and {min(TIP - RP + M, H / 3):.2f} mm")
+if CD + TIP - LIP < 0.5:
+    raise SystemExit(f"--capture must exceed the lip's clearance ({a.gap * np.sqrt(2):.2f} mm) by 0.5 mm, "
+                     f"so the lips overlap the planets' tooth tips")
 if LIP >= ROOT:
     raise SystemExit("--capture is too small for the lips to reach inside the ring's tooth roots")
 
 
-def end_cones(r0, r1, lip):
+def end_cones(r0, r1, over=0.0):
     """Two 45 degree rings, at the bottom and top: from radius r0 at the face out to r1.
 
-    lip=False gives the material outside the slope (cut from a planet); lip=True the same shape for the ring.
+    over extends them past the faces, for a clean cut.
     """
     d = r1 - r0
-    bottom = CrossSection([[(r0, -0.01), (r1, -0.01), (r1, d)]])
-    top = CrossSection([[(r1, H - d), (r1, H + 0.01), (r0, H + 0.01)]])
+    bottom = CrossSection([[(r0, -over), (r1, -over), (r1, d)]])
+    top = CrossSection([[(r1, H - d), (r1, H + over), (r0, H + over)]])
     return Manifold.revolve(bottom, 180) + Manifold.revolve(top, 180)
 
 
@@ -207,8 +210,9 @@ sun_teeth = herringbone(SUN, RATIO["sun"])
 ring_teeth = herringbone(RING.rotate(RING_TURN), RATIO["ring"])
 sun = chamfer_hole(sun_teeth)
 # The lip fills the ring's tooth spaces from LIP out, sloping back to the roots.
-ring = chamfer_ring(ring_teeth + (end_cones(LIP, ROOT + 0.5, True) - Manifold.cylinder(H, LIP - 0.01, LIP - 0.01, 180)))
-planet_cut = end_cones(TIP - C, TIP + 1, False)
+# The lips stay within the ring's faces and inside its outside diameter.
+ring = chamfer_ring(ring_teeth + end_cones(LIP, min(ROOT + 0.5, RING_OD / 2)))
+planet_cut = end_cones(TIP - C, TIP + 1, over=0.01)
 planets = [(herringbone(PLANET.rotate(d), RATIO["planet"]) - planet_cut).translate((cx, cy, 0))
            for (cx, cy), d in planet_at]
 
@@ -234,6 +238,25 @@ for theta in np.linspace(0, 360 / NS, 7):
 if worst > 1e-3:
     raise SystemExit(f"parts overlap by {worst:.4f} mm2 while turning")
 
+# The same near the ends, on the finished solids with their lips and
+# chamfers: turn each one as the assembly turns and slice it, and check that
+# every pair still clears with each side grown by just under half the gap.
+grow = a.gap / 2 - 0.05
+ends = [0.2, C / 2, C - 0.2, H - C + 0.2, H - C / 2, H - 0.2]
+for theta in np.linspace(0, 360 / NS, 7):
+    s3 = sun.rotate((0, 0, theta))
+    r3 = ring.rotate((0, 0, theta * RATIO["ring"]))
+    p3 = [pl.translate((-cx, -cy, 0)).rotate((0, 0, theta * RATIO["planet"])).translate((cx, cy, 0))
+          for pl, ((cx, cy), _) in zip(planets, planet_at)]
+    for z in ends:
+        ss, rs = s3.slice(z).offset(grow), r3.slice(z).offset(grow)
+        for i, pl in enumerate(p3):
+            pz = pl.slice(z).offset(grow)
+            for other, name in [(ss, "sun"), (rs, "ring")]:
+                if (other ^ pz).area() > 1e-3:
+                    raise SystemExit(f"planet {i} comes closer than the gap to the {name} at z={z:.2f}, "
+                                     f"sun turned {theta:.1f} deg")
+
 # The solid parts must match the profiles: compare a slice of each one, before
 # its chamfers, with its profile turned by the expected twist.
 for name, solid, ratio, cs in [("sun", sun_teeth, 1.0, SUN), ("ring", ring_teeth, RATIO["ring"], RING.rotate(RING_TURN))]:
@@ -245,7 +268,6 @@ for name, solid, ratio, cs in [("sun", sun_teeth, 1.0, SUN), ("ring", ring_teeth
 
 # Every pair still clears with each side grown by just under half the gap, so
 # no two parts sit closer than about the gap.
-grow = a.gap / 2 - 0.05
 s0, ps0, r0 = section(0, 0)
 for i, pl in enumerate(ps0):
     for other, name in [(s0, "sun"), (r0, "ring")]:
