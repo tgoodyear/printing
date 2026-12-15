@@ -17,7 +17,9 @@ args = p.parse_args()
 
 mesh = trimesh.load(args.stl)
 parts = sorted(mesh.split(only_watertight=False), key=lambda q: -q.volume)
-frame, wheels, links = parts[0], parts[1:3], parts[3:]
+# The three biggest bodies are the frame and the wheels; the frame is the one in the middle.
+big = sorted(parts[:3], key=lambda q: abs(q.centroid[0]))
+frame, wheels, links = big[0], big[1:], parts[3:]
 colour = {id(frame): "#e8a25a"}
 for w in wheels:
     colour[id(w)] = "#f5b971"
