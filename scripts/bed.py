@@ -111,7 +111,10 @@ def grab_frame():
 
 
 if a.image:
-    frame = Image.open(a.image).convert("RGB")
+    try:
+        frame = Image.open(a.image).convert("RGB")
+    except OSError as e:
+        give_up(f"could not read {a.image}: {e}")
 else:
     try:
         frame = grab_frame()
@@ -121,6 +124,8 @@ else:
         if isinstance(e.code, str):
             give_up(e.code)
         raise
+    except OSError as e:  # the printer refused or did not answer
+        give_up(f"could not reach the printer: {e}")
 
 # Scale to a 1920-wide frame so --min-area means the same at any stream size.
 scale = 1920 / frame.width
