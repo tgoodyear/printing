@@ -45,6 +45,7 @@ if B + S >= G + W - 0.6:
 if B + S >= H / 2 - 0.8:
     raise SystemExit("--pin is too big for the height")
 CENTRE = (0, 0, H / 2)
+SLAB = Manifold.cube((4 * a.outer, 4 * a.outer, H), center=True).translate(CENTRE)
 
 
 def band(r_out, r_in):
@@ -85,7 +86,7 @@ for k in range(N - 1):
     pin = cone(r + B, r - 1.5, B + 1.5)
     # Socket: the same cone moved S further out, so it clears the pin by G.
     socket = cone(r + B + S, r - 1.0, B + S + 1.0)
-    bodies[k + 1] += on_axis(pin, AXIS[k])
+    bodies[k + 1] += on_axis(pin, AXIS[k]) ^ SLAB  # never below the bed or above the top
     bodies[k] -= on_axis(socket, AXIS[k])
 
 
@@ -104,6 +105,13 @@ def hit(m1, m2):
 # - it clears by at least CLEAR in every direction at rest,
 # - it can't move SHIFT along the pivot axis, across it, or up, so it can't come out.
 CLEAR, SHIFT = 0.2, 1.0
+# Every part must stand on the bed and stay within the slab, to print flat with no supports.
+for k, b in enumerate(bodies):
+    lo, hi = b.bounding_box()[2], b.bounding_box()[5]
+    if lo < -1e-6 or hi > H + 1e-6:
+        raise SystemExit(f"part {k} runs from z = {lo:.2f} to {hi:.2f}, outside 0 to {H}")
+    if b.slice(0.05).area() < 1.0:
+        raise SystemExit(f"part {k} does not stand on the bed: raise --outer or lower --height or --hole")
 for k in range(N - 1):
     outer, inner, ax = bodies[k], bodies[k + 1], AXIS[k]
     for deg in range(15, 360, 15):
