@@ -1,0 +1,9 @@
+{
+  "materials": ["pla"],
+  "parts": ["gyro"],
+  "print_in_place": {"gyro": 5},
+  "process": {
+    "brim_type": "no_brim",
+    "wall_loops": "3"
+  }
+}

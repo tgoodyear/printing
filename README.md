@@ -7,7 +7,8 @@
 | Project | What |
 |---|---|
 | [`brass-stand-roller/`](brass-stand-roller/) | Spring-loaded toilet paper roller for a vintage brass stand, fitted from a phone LiDAR scan |
-| [`planetary-fidget/`](planetary-fidget/) | Print-in-place planetary gear fidget with herringbone teeth |
+| [`gyro-rings/`](gyro-rings/) | Print-in-place gyroscope fidget: nested rings on cone pivots |
+| [`planetary-fidget/`](planetary-fidget/) | Print-in-place planetary gear fidget with herringbone teeth (both prints failed; see gyro-rings instead) |
 
 ## Layout
 
