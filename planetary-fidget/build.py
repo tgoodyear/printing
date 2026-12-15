@@ -186,11 +186,20 @@ TIP = RP + M - g
 ROOT = RR + 1.25 * M + g         # the ring's tooth roots
 C = a.capture
 LIP = CD + TIP - C + a.gap * np.sqrt(2)
-if not 0 < C < min(TIP - RP + M, H / 3):
-    raise SystemExit(f"--capture must be between 0 and {min(TIP - RP + M, H / 3):.2f} mm")
-if CD + TIP - LIP < 0.5:
-    raise SystemExit(f"--capture must exceed the lip's clearance ({a.gap * np.sqrt(2):.2f} mm) by 0.5 mm, "
-                     f"so the lips overlap the planets' tooth tips")
+# How far the planet reaches outwards at its worst turn: the tips only reach
+# TIP when one points straight out, and between two tips it reaches less.
+# The lip must overlap that least reach by OVERLAP.
+OVERLAP = 0.5
+pts = np.asarray(PLANET.to_polygons()[0])
+REACH = min(max(pts @ (np.cos(t), np.sin(t))) for t in np.linspace(0, 2 * np.pi / NP, 90))
+c_min = TIP - REACH + a.gap * np.sqrt(2) + OVERLAP
+c_max = min(TIP - RP + M, H / 3)     # no deeper than the teeth, and a third of the height
+if c_min >= c_max:
+    raise SystemExit(f"no --capture works for these gears: it would need at least {c_min:.2f} mm for the lips "
+                     f"to overlap the planets, and at most {c_max:.2f} mm")
+if not c_min <= C < c_max:
+    raise SystemExit(f"--capture must be from {c_min:.2f} to under {c_max:.2f} mm: from the least that overlaps "
+                     f"the planets by {OVERLAP} mm at their worst turn, to the tooth depth or a third of the height")
 if LIP >= ROOT:
     raise SystemExit("--capture is too small for the lips to reach inside the ring's tooth roots")
 
@@ -241,7 +250,7 @@ if worst > 1e-3:
 # The same near the ends, on the finished solids with their lips and
 # chamfers: turn each one as the assembly turns and slice it, and check that
 # every pair still clears with each side grown by just under half the gap.
-grow = a.gap / 2 - 0.05
+grow = max(a.gap / 2 - 0.05, 0.0)  # never shrink the slices, or a small gap could hide a collision
 ends = [0.2, C / 2, C - 0.2, H - C + 0.2, H - C / 2, H - 0.2]
 for theta in np.linspace(0, 360 / NS, 7):
     s3 = sun.rotate((0, 0, theta))
@@ -291,4 +300,5 @@ if __name__ == "__main__":
     print(f"sun {NS}, planets {a.planets} x {NP}, ring {NR} teeth; module {M}; ring OD {RING_OD:.1f}")
     print(f"gear ratio ring:sun {NR / NS:.2f}; sun twists {TWIST_S:.1f} deg to mid-height")
     print(f"turning check: worst overlap {worst:.5f} mm2; ring turned {RING_TURN:.2f} deg to mesh")
-    print(f"capture: planet ends chamfered {C:.1f} mm; ring lips reach in to r = {LIP:.2f} (planet tips sweep out to {CD + TIP:.2f})")
+    print(f"capture: planet ends chamfered {C:.1f} mm; ring lips reach in to r = {LIP:.2f}; "
+          f"planets reach out to {CD + REACH:.2f} at their worst turn, {CD + TIP:.2f} at a tip")
