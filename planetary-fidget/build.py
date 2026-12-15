@@ -168,8 +168,10 @@ def chamfer_hole(m):
     return m - cut
 
 
-sun = chamfer_hole(herringbone(SUN, RATIO["sun"]))
-ring = chamfer_ring(herringbone(RING.rotate(RING_TURN), RATIO["ring"]))
+sun_teeth = herringbone(SUN, RATIO["sun"])
+ring_teeth = herringbone(RING.rotate(RING_TURN), RATIO["ring"])
+sun = chamfer_hole(sun_teeth)
+ring = chamfer_ring(ring_teeth)
 planets = [herringbone(PLANET.rotate(d), RATIO["planet"]).translate((cx, cy, 0)) for (cx, cy), d in planet_at]
 
 # Check the assembly turning: at several sun angles, with the carrier held
@@ -194,8 +196,9 @@ for theta in np.linspace(0, 360 / NS, 7):
 if worst > 1e-3:
     raise SystemExit(f"parts overlap by {worst:.4f} mm2 while turning")
 
-# The solid parts must match the profiles: compare a slice of each solid with its profile.
-for name, solid, ratio, cs in [("sun", sun, 1.0, SUN), ("ring", ring, RATIO["ring"], RING.rotate(RING_TURN))]:
+# The solid parts must match the profiles: compare a slice of each one, before
+# its chamfers, with its profile turned by the expected twist.
+for name, solid, ratio, cs in [("sun", sun_teeth, 1.0, SUN), ("ring", ring_teeth, RATIO["ring"], RING.rotate(RING_TURN))]:
     z = H / 4
     expect = cs.rotate(TWIST_S * ratio * 0.5)
     diff = (solid.slice(z) ^ expect).area() / expect.area()
