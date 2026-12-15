@@ -202,6 +202,10 @@ if not c_min <= C < c_max:
                      f"the planets by {OVERLAP} mm at their worst turn, to the tooth depth or a third of the height")
 if LIP >= ROOT:
     raise SystemExit("--capture is too small for the lips to reach inside the ring's tooth roots")
+LIP_OUT = min(ROOT + 0.5, RING_OD / 2)
+if LIP_OUT - LIP > H / 2:  # each 45 degree lip rises as far as it reaches in
+    raise SystemExit(f"the lips would be {LIP_OUT - LIP:.2f} mm tall, more than half the --height; "
+                     f"raise --capture or --height")
 
 
 def end_cones(r0, r1, over=0.0):
@@ -220,7 +224,7 @@ ring_teeth = herringbone(RING.rotate(RING_TURN), RATIO["ring"])
 sun = chamfer_hole(sun_teeth)
 # The lip fills the ring's tooth spaces from LIP out, sloping back to the roots.
 # The lips stay within the ring's faces and inside its outside diameter.
-ring = chamfer_ring(ring_teeth + end_cones(LIP, min(ROOT + 0.5, RING_OD / 2)))
+ring = chamfer_ring(ring_teeth + end_cones(LIP, LIP_OUT))
 planet_cut = end_cones(TIP - C, TIP + 1, over=0.01)
 planets = [(herringbone(PLANET.rotate(d), RATIO["planet"]) - planet_cut).translate((cx, cy, 0))
            for (cx, cy), d in planet_at]
