@@ -1,9 +1,16 @@
 """Print-in-place planetary gear fidget with herringbone teeth.
 
 A sun gear, three planets and a ring gear print as one plate, already
-meshed, with a small gap between every pair of teeth. The herringbone (V)
-teeth lock the gears to each other along the axis, so nothing falls out:
-spin the sun with a finger in its hole, or hold the sun and turn the ring.
+meshed, with a small gap between every pair of teeth. Spin the sun with a
+finger in its hole, or hold the sun and turn the ring.
+
+Two things keep the planets in. The herringbone (V) teeth lock the gears to
+each other along the axis. The herringbone alone was not enough: the first
+print's planets popped out of the ring, which flexes. So the planets' ends
+are also chamfered at 45 degrees, and the ring has a matching lip at the top
+and bottom that reaches inside the planets' tooth tips. To get out, a planet
+would have to move --capture mm towards the sun, and the sun's teeth stop it
+well before that. Both slopes are 45 degrees, so they print without support.
 
 The helices follow the gears' own motion: at every height each gear is its
 flat profile turned by the angle it would turn through if the sun turned by
@@ -28,10 +35,12 @@ p.add_argument("--sun", type=int, default=15, help="sun teeth")
 p.add_argument("--planet", type=int, default=12, help="planet teeth")
 p.add_argument("--planets", type=int, default=3)
 p.add_argument("--height", type=float, default=15.0)
-p.add_argument("--helix", type=float, default=30.0, help="helix angle of the herringbone, degrees")
+p.add_argument("--helix", type=float, default=40.0, help="helix angle of the herringbone, degrees")
 p.add_argument("--pressure", type=float, default=25.0, help="pressure angle, degrees")
 p.add_argument("--gap", type=float, default=0.35, help="gap between meshing tooth flanks and between parts")
-p.add_argument("--rim", type=float, default=5.0, help="ring wall outside its tooth roots")
+p.add_argument("--capture", type=float, default=2.5,
+               help="how far the ring's lips reach inside the planets' tooth tips (the 45 degree chamfer on the planets' ends)")
+p.add_argument("--rim", type=float, default=7.0, help="ring wall outside its tooth roots")
 p.add_argument("--hole", type=float, default=10.0, help="finger hole through the sun")
 a = p.parse_args()
 
@@ -168,11 +177,57 @@ def chamfer_hole(m):
     return m - cut
 
 
+# Capture: a planet's tooth tips sit at TIP from its own axis, so no part of
+# it is ever further than CD + TIP from the ring's axis. Chamfering the
+# planet's ends 45 degrees, down to TIP - capture at the faces, lets a lip on
+# the ring reach in to CD + TIP - capture, one gap clear of the chamfer
+# (measured square to the 45 degree faces, hence sqrt 2 across).
+TIP = RP + M - g
+ROOT = RR + 1.25 * M + g         # the ring's tooth roots
+C = a.capture
+LIP = CD + TIP - C + a.gap * np.sqrt(2)
+# How far the planet reaches outwards at its worst turn: the tips only reach
+# TIP when one points straight out, and between two tips it reaches less.
+# The lip must overlap that least reach by OVERLAP.
+OVERLAP = 0.5
+pts = np.asarray(PLANET.to_polygons()[0])
+REACH = min(max(pts @ (np.cos(t), np.sin(t))) for t in np.linspace(0, 2 * np.pi / NP, 90))
+c_min = TIP - REACH + a.gap * np.sqrt(2) + OVERLAP
+c_max = min(TIP - RP + M, H / 3)     # no deeper than the teeth, and a third of the height
+if c_min >= c_max:
+    raise SystemExit(f"no --capture works for these gears: it would need at least {c_min:.2f} mm for the lips "
+                     f"to overlap the planets, and at most {c_max:.2f} mm")
+if not c_min <= C < c_max:
+    raise SystemExit(f"--capture must be from {c_min:.2f} to under {c_max:.2f} mm: from the least that overlaps "
+                     f"the planets by {OVERLAP} mm at their worst turn, to the tooth depth or a third of the height")
+if LIP >= ROOT:
+    raise SystemExit("--capture is too small for the lips to reach inside the ring's tooth roots")
+LIP_OUT = min(ROOT + 0.5, RING_OD / 2)
+if LIP_OUT - LIP > H / 2:  # each 45 degree lip rises as far as it reaches in
+    raise SystemExit(f"the lips would be {LIP_OUT - LIP:.2f} mm tall, more than half the --height; "
+                     f"raise --capture or --height")
+
+
+def end_cones(r0, r1, over=0.0):
+    """Two 45 degree rings, at the bottom and top: from radius r0 at the face out to r1.
+
+    over extends them past the faces, for a clean cut.
+    """
+    d = r1 - r0
+    bottom = CrossSection([[(r0, -over), (r1, -over), (r1, d)]])
+    top = CrossSection([[(r1, H - d), (r1, H + over), (r0, H + over)]])
+    return Manifold.revolve(bottom, 180) + Manifold.revolve(top, 180)
+
+
 sun_teeth = herringbone(SUN, RATIO["sun"])
 ring_teeth = herringbone(RING.rotate(RING_TURN), RATIO["ring"])
 sun = chamfer_hole(sun_teeth)
-ring = chamfer_ring(ring_teeth)
-planets = [herringbone(PLANET.rotate(d), RATIO["planet"]).translate((cx, cy, 0)) for (cx, cy), d in planet_at]
+# The lip fills the ring's tooth spaces from LIP out, sloping back to the roots.
+# The lips stay within the ring's faces and inside its outside diameter.
+ring = chamfer_ring(ring_teeth + end_cones(LIP, LIP_OUT))
+planet_cut = end_cones(TIP - C, TIP + 1, over=0.01)
+planets = [(herringbone(PLANET.rotate(d), RATIO["planet"]) - planet_cut).translate((cx, cy, 0))
+           for (cx, cy), d in planet_at]
 
 # Check the assembly turning: at several sun angles, with the carrier held
 # still, no two parts may overlap at any height.
@@ -196,6 +251,25 @@ for theta in np.linspace(0, 360 / NS, 7):
 if worst > 1e-3:
     raise SystemExit(f"parts overlap by {worst:.4f} mm2 while turning")
 
+# The same near the ends, on the finished solids with their lips and
+# chamfers: turn each one as the assembly turns and slice it, and check that
+# every pair still clears with each side grown by just under half the gap.
+grow = max(a.gap / 2 - 0.05, 0.0)  # never shrink the slices, or a small gap could hide a collision
+ends = [0.2, C / 2, C - 0.2, H - C + 0.2, H - C / 2, H - 0.2]
+for theta in np.linspace(0, 360 / NS, 7):
+    s3 = sun.rotate((0, 0, theta))
+    r3 = ring.rotate((0, 0, theta * RATIO["ring"]))
+    p3 = [pl.translate((-cx, -cy, 0)).rotate((0, 0, theta * RATIO["planet"])).translate((cx, cy, 0))
+          for pl, ((cx, cy), _) in zip(planets, planet_at)]
+    for z in ends:
+        ss, rs = s3.slice(z).offset(grow), r3.slice(z).offset(grow)
+        for i, pl in enumerate(p3):
+            pz = pl.slice(z).offset(grow)
+            for other, name in [(ss, "sun"), (rs, "ring")]:
+                if (other ^ pz).area() > 1e-3:
+                    raise SystemExit(f"planet {i} comes closer than the gap to the {name} at z={z:.2f}, "
+                                     f"sun turned {theta:.1f} deg")
+
 # The solid parts must match the profiles: compare a slice of each one, before
 # its chamfers, with its profile turned by the expected twist.
 for name, solid, ratio, cs in [("sun", sun_teeth, 1.0, SUN), ("ring", ring_teeth, RATIO["ring"], RING.rotate(RING_TURN))]:
@@ -207,7 +281,6 @@ for name, solid, ratio, cs in [("sun", sun_teeth, 1.0, SUN), ("ring", ring_teeth
 
 # Every pair still clears with each side grown by just under half the gap, so
 # no two parts sit closer than about the gap.
-grow = a.gap / 2 - 0.05
 s0, ps0, r0 = section(0, 0)
 for i, pl in enumerate(ps0):
     for other, name in [(s0, "sun"), (r0, "ring")]:
@@ -231,3 +304,5 @@ if __name__ == "__main__":
     print(f"sun {NS}, planets {a.planets} x {NP}, ring {NR} teeth; module {M}; ring OD {RING_OD:.1f}")
     print(f"gear ratio ring:sun {NR / NS:.2f}; sun twists {TWIST_S:.1f} deg to mid-height")
     print(f"turning check: worst overlap {worst:.5f} mm2; ring turned {RING_TURN:.2f} deg to mesh")
+    print(f"capture: planet ends chamfered {C:.1f} mm; ring lips reach in to r = {LIP:.2f}; "
+          f"planets reach out to {CD + REACH:.2f} at their worst turn, {CD + TIP:.2f} at a tip")
