@@ -90,7 +90,7 @@ The build fails if a part is not watertight or not in one piece, if the spring's
 `render.py` draws `renders/section.png` and `renders/compare.png`. It builds v4 from the current `build.py` and v3 from `build.py` at the tag `brass-stand-roller-v3`, so it needs a clone with full history and tags (`--v3-commit` picks another tag or commit). Run it from this folder:
 
 ```bash
-pip install -r ../requirements.txt -r requirements-render.txt
+pip install -r ../requirements.txt -r ../requirements-render.txt
 python render.py --out-dir renders
 ```
 

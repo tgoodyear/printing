@@ -7,6 +7,7 @@
 | Project | What |
 |---|---|
 | [`brass-stand-roller/`](brass-stand-roller/) | Spring-loaded toilet paper roller for a vintage brass stand, fitted from a phone LiDAR scan |
+| [`planetary-fidget/`](planetary-fidget/) | Print-in-place planetary gear fidget with herringbone teeth |
 
 ## Layout
 
@@ -56,4 +57,4 @@ To print from Bambu Studio instead, open the sliced file, pick the printer, and 
 
 ## Checks
 
-`.github/workflows/tests.yml` runs `scripts/check_parts.py` for every project with a `build.py`. A run fails if any part is not watertight or not in one piece, or if a committed STL no longer matches its source. After changing a `build.py`, rebuild its `out/` and commit the STLs with it.
+`.github/workflows/tests.yml` runs `scripts/check_parts.py` for every project with a `build.py`. A run fails if any part is not watertight or not in one piece, or if a committed STL no longer matches its source. A print-in-place part, printed as several separate bodies already fitted together, is listed under `print_in_place` in its project's `slice.json` with its number of bodies, and is checked for that number instead. After changing a `build.py`, rebuild its `out/` and commit the STLs with it.

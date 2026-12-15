@@ -3,11 +3,14 @@
 Each project folder has a build.py that takes --out-dir and writes its STLs.
 This script runs it into a temporary folder, then checks that every part is
 watertight and in one piece, and that the committed STL in <project>/out/
-matches the rebuilt one in volume and size.
+matches the rebuilt one in volume and size. A print-in-place part holds several
+separate bodies by design: list it under "print_in_place" in the project's
+slice.json and only its bodies' count is checked against that entry.
 
     python scripts/check_parts.py --project brass-stand-roller
 """
 import argparse
+import json
 import subprocess
 import sys
 import tempfile
@@ -25,6 +28,8 @@ root = Path(__file__).resolve().parent.parent
 project = root / a.project
 committed = project / "out"
 failed = False
+spec_file = project / "slice.json"
+in_place = json.loads(spec_file.read_text()).get("print_in_place", {}) if spec_file.exists() else {}
 
 with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([sys.executable, "build.py", "--out-dir", tmp], cwd=project, check=True)
@@ -38,8 +43,10 @@ with tempfile.TemporaryDirectory() as tmp:
         problems = []
         if not new.is_watertight:
             problems.append("not watertight")
-        if len(new.split(only_watertight=False)) != 1:
-            problems.append("not one piece")
+        bodies = len(new.split(only_watertight=False))
+        want = in_place.get(f.stem, 1)
+        if bodies != want:
+            problems.append(f"{bodies} separate bodies, expected {want}" if want > 1 else "not one piece")
         old_path = committed / f.name
         if not old_path.exists():
             problems.append("missing from out/")
