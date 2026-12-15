@@ -56,9 +56,11 @@ Models are built in Python with [manifold3d](https://github.com/elalish/manifold
 
 It refuses to send while the printer is busy, and waits until the printer reports the job as started.
 
+To print from Bambu Studio instead, open the sliced file, pick the printer, and click Print plate, or Send to put it on the printer's storage. If it opens on Prepare, click Slice plate first. The job then shows in Bambu Handy's history for reprinting.
+
 ### Checking the bed
 
-`scripts/bed.py` looks at the bed through the printer's camera and says whether anything is still on it. It turns the chamber light on if needed, takes one frame from the camera's RTSPS live view on port 322 (LAN live view must be on), and puts the light back. It saves the frame as `bed.jpg` with anything it found boxed in red. It exits 0 if the bed looks clear, 1 if something is on it and 2 if it couldn't tell.
+`scripts/bed.py` looks at the bed through the printer's camera and says whether anything is still on it. It turns the chamber light on if needed, takes one frame from the camera's RTSPS live view on port 322 (LAN live view must be on), and puts the light back. It saves the frame as `bed.jpg` with anything it found boxed in red. It exits 0 if the bed looks clear, 1 if something is on it and 2 if it couldn't tell. Run it once a job has ended: the end G-code has lowered the bed by then, so the whole plate is in view. It never moves the bed.
 
 ```bash
 python scripts/bed.py --learn    # once, with the bed empty and wiped
@@ -70,8 +72,6 @@ python scripts/bed.py
 - **Limits:** black, dark grey and plate-coloured prints barely stand out from the plate and can be missed, so look at the saved frame for those. `--image` checks a saved frame again. `--min-area` and `--region` tune what counts.
 - **Printer and access code:** the same flags and environment variables as `print.py`.
 - **Requirements:** `ffmpeg` on the path, plus `requirements.txt`.
-
-To print from Bambu Studio instead, open the sliced file, pick the printer, and click Print plate, or Send to put it on the printer's storage. If it opens on Prepare, click Slice plate first. The job then shows in Bambu Handy's history for reprinting.
 
 ## Checks
 
