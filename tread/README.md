@@ -20,7 +20,7 @@ Each link has a socket ring at one end and a bead on a neck at the other, and th
 
 The ring's mouth is cut to fit the neck's sweep over the bend range, −3° to 30°, and no further. The tread bends inward round the wheels, 25.7° at each joint, but it can't bend outward. That makes a straight run stiff when it's pushed in, so the bottom run carries the frame when you roll it on the desk.
 
-The wheels have a 45° V rim, 4 mm deep. Each link's foot has a matching V groove that runs on the rims, so the tread can't slide off the wheels. The frame holds the wheels apart and has a V groove at each end that fits a wheel's rim, so the wheels turn in it but can't drop out.
+The wheels have a 45° V rim, 4 mm deep, set back from the feet far enough that a foot tilted round a wheel still clears it by 0.4 mm. Each link's foot has a matching V groove that runs on the rims, so the tread can't slide off the wheels. The frame holds the wheels apart and has a V groove at each end that fits a wheel's rim, so the wheels turn in it but can't drop out.
 
 Each joint can stretch by its 0.4 mm gap, so the 22 joints give the loop up to about 9 mm of slack and it rattles a little.
 
@@ -31,7 +31,7 @@ The build stops unless all of these hold:
 - A link moved 1 mm from its neighbour (pulled apart, sideways either way, or up or down) hits it, so the joint can't come apart.
 - Each wheel turns in the frame without touching it and can't slide out of it up or down.
 - A link on a wheel can't slide off it up or down.
-- The 25 bodies don't touch each other.
+- No two parts are closer than 90% of the 0.4 mm gap as printed, measured as the true shortest distance, so none fuse.
 
 ## Changing it
 

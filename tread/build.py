@@ -54,7 +54,10 @@ BEND = 360.0 / (2 * K)             # bend at each joint round a wheel
 LO, HI = -3.0, BEND + a.over       # each joint's bend range
 RP = P / (2 * np.sin(np.radians(BEND / 2)))   # pitch radius round the wheels
 H_IN = RR + VD + S + 0.8           # joint centre to the inside face of a foot
-RB = RP - H_IN - S                 # wheel radius, inside the V
+# Wheel radius, inside the V. Round a wheel each foot lies square to its link,
+# not to the wheel, which brings one corner of its groove G closer to the rim
+# than on a straight; take another S off the wheel.
+RB = RP - H_IN - 2 * S
 D = M * P                          # distance between the wheel centres
 PAD = (2.0, RR + 2.5)              # tread pad, from and to, outward of the joint
 PAD_W = P - 1.2
@@ -194,6 +197,12 @@ for w in wheels:
     for dz in (1, -1):
         if not hit(frame, w.translate((0, 0, dz))):
             raise SystemExit("a wheel can slide out of the frame")
+# Every part clears every neighbour by nearly the full gap, as printed.
+pairs = [(frame, w) for w in wheels] + [(w, l) for w in wheels for l in links] + \
+        [(frame, l) for l in links] + [(links[i], links[(i + 1) % N]) for i in range(N)]
+gap = min(m1.min_gap(m2, 2 * G) for m1, m2 in pairs)
+if gap < 0.9 * G:
+    raise SystemExit(f"two parts are only {gap:.2f} mm apart as printed; they need {G} mm")
 # A link on a wheel can't slide off it up or down.
 on_wheel = links[M + K // 2]
 for dz in (1, -1):
@@ -214,5 +223,5 @@ if __name__ == "__main__":
     assert t.is_watertight
     t.export(out / "tread.stl")
     print(f"tread.stl  {len(parts)} separate bodies ({N} links), {np.round(t.extents, 1)} mm, {t.volume / 1000:.1f} cm3")
-    print(f"pitch radius {RP:.1f}, wheels {2 * (RB + VD):.1f} across, bend {BEND:.1f} deg round the wheels, "
+    print(f"closest parts {gap:.2f} mm apart; pitch radius {RP:.1f}, wheels {2 * (RB + VD):.1f} across, bend {BEND:.1f} deg round the wheels, "
           f"joints bend {LO:.0f} to {HI:.1f} deg")
