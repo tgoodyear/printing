@@ -44,6 +44,12 @@ if B + S >= G + W - 0.6:
     raise SystemExit("--pin is too big for the wall: the socket would break through")
 if B + S >= H / 2 - 0.8:
     raise SystemExit("--pin is too big for the height")
+# A sphere's surface leans further from vertical towards its poles; at
+# height z off the centre it is asin(z / r) off vertical. Keep every sphere
+# (the smallest is the core's) within 45 degrees at the faces.
+if H / 2 > R_OUT[-1] / np.sqrt(2):
+    raise SystemExit(f"--height over {np.sqrt(2) * R_OUT[-1]:.1f} mm would overhang the core's sphere "
+                     f"more than 45 degrees; lower --height or --rings, or raise --outer")
 CENTRE = (0, 0, H / 2)
 SLAB = Manifold.cube((4 * a.outer, 4 * a.outer, H), center=True).translate(CENTRE)
 
