@@ -194,7 +194,7 @@ for i, box in enumerate(ndimage.find_objects(labels), start=1):
     if colour[patch].mean() < 0.5:
         ring = (ndimage.binary_dilation(patch, structure=np.ones((25, 25), bool))
                 & ~ndimage.binary_dilation(patch, structure=np.ones((9, 9), bool))
-                & plate)
+                & plate & (labels == 0))
         if ring.any() and np.median(val[ring]) >= a.glare:
             glare += 1
             continue
