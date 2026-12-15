@@ -3,7 +3,7 @@
   section.png  v4 cut along its axis, fitted and squeezed for fitting
   compare.png  v3 (from git history) and v4 side by side, outside and cut in half
 
-Needs build.py's requirements plus requirements-render.txt. Run from this folder:
+Needs the repo's requirements.txt plus requirements-render.txt (both at the repo root). Run from this folder:
 
     python render.py --out-dir renders
 """
