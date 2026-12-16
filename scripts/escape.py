@@ -29,8 +29,8 @@ both parts' surfaces: none may be more than FLEX inside the other part, so the
 two overlap by at most FLEX. Nor may any cross the core down the middle of
 every wall, so a thin wall can be pushed into but not passed through.
 
-Identical parts are checked once per group, and only when their surroundings
-match too: the same kinds of neighbour at the same distances and gaps.
+Every part is checked, even where several are alike: two identical parts can
+be held differently by what is round them.
 
 A path the planner doesn't find in --budget seconds is taken as no path, so a
 "held" result means held as far as the search could tell. Slicing problems,
@@ -79,7 +79,7 @@ ou.RNG.setSeed(a.seed)
 rng = np.random.default_rng(a.seed)
 # Always try --need itself, so a pass means it was shown to hold at exactly that flex.
 FLEX = sorted(set([float(v) for v in a.flex.split(",")] + [a.need]))
-# Straight lines to try before planning: the 26 grid directions and 100 more spread
+# Straight lines (and two-move paths along them) to try before planning: the 26 grid directions and 100 more spread
 # evenly over the sphere (a Fibonacci lattice); escape() adds the line through both centres.
 _k = np.arange(100) + 0.5
 _z, _phi = 1 - 2 * _k / 100, np.pi * (1 + 5 ** 0.5) * _k
@@ -89,14 +89,23 @@ STRAIGHT = [d / np.linalg.norm(d) for d in
 H = a.step
 
 
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def git(*args, cwd):
+    return subprocess.run(["git", *args], capture_output=True, check=True, cwd=cwd).stdout
+
+
 def load(path):
-    """An STL from the working tree, or from git at --rev."""
+    """An STL from the working tree, or from git at --rev (path relative to the repo for --project)."""
     if not a.rev:
         return trimesh.load(path, force="mesh")
-    top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                         check=True).stdout.strip()
-    rel = Path(path).resolve().relative_to(top)
-    data = subprocess.run(["git", "show", f"{a.rev}:{rel}"], capture_output=True, check=True, cwd=top).stdout
+    if a.project:
+        top, rel = ROOT, Path(path).relative_to(ROOT)
+    else:
+        top = Path(git("rev-parse", "--show-toplevel", cwd=Path(path).resolve().parent).decode().strip())
+        rel = Path(path).resolve().relative_to(top)
+    data = git("show", f"{a.rev}:{rel.as_posix()}", cwd=top)
     with tempfile.NamedTemporaryFile(suffix=".stl") as f:
         f.write(data)
         f.flush()
@@ -133,13 +142,29 @@ class Part:
             for q in polys:
                 layer ^= MplPath(q).contains_points(pix)
             occ[:, :, k] = layer.reshape(n[0], n[1])
-        self.depth = ndimage.distance_transform_edt(occ) * H
-        # The core: the ridge down the middle of every wall, where depth is a local
-        # maximum, thickened by a voxel so it has no gaps. However much flex is
-        # allowed, nothing may cross it, so a neighbour can push into a thin wall
-        # but never through it.
-        ridge = (self.depth > 0) & (self.depth >= ndimage.maximum_filter(self.depth, size=3))
-        self.core = ndimage.binary_dilation(ridge, structure=np.ones((3, 3, 3), bool)) & occ
+        feat = np.zeros((3,) + occ.shape, np.int32)
+        dist = ndimage.distance_transform_edt(occ, return_indices=True, indices=feat)
+        self.depth = dist * H
+        # The core: the middle of every wall. Each voxel inside knows its nearest
+        # surface voxel; across a wall's middle that jumps from one face to the
+        # other, by about the wall's thickness, twice the depth there; on a sloping
+        # face away from the middle it moves far less than the depth. Mark both
+        # voxels either side of any jump of more than two voxels and more than
+        # the depth: a sheet about two voxels thick with no gaps, which follows
+        # tapered walls and leaves the rest of a wall free to be pushed into. However much
+        # flex is allowed, nothing may cross it, so no part passes through a wall.
+        # (Walls under about 0.4 mm thick get no core; FDM walls are thicker.)
+        self.core = np.zeros(occ.shape, bool)
+        for ax in range(3):
+            lo_ = [slice(None)] * 3
+            hi_ = [slice(None)] * 3
+            lo_[ax], hi_[ax] = slice(0, -1), slice(1, None)
+            lo_, hi_ = tuple(lo_), tuple(hi_)
+            sq = np.sum((feat[(slice(None),) + lo_] - feat[(slice(None),) + hi_]).astype(np.int64) ** 2, axis=0)
+            jump = (sq > 4) & (sq > np.maximum(dist[lo_], dist[hi_]) ** 2) & occ[lo_] & occ[hi_]
+            self.core[lo_] |= jump
+            self.core[hi_] |= jump
+        del feat, dist
         count = max(200, int(mesh.area / a.spacing ** 2))
         self.points, _ = trimesh.sample.sample_surface_even(mesh, count, seed=a.seed)
         self._solid = {}
@@ -192,10 +217,25 @@ def escapes(part, other, flex, budget):
         for sign in (1, -1):
             for up in (0, 1, -1):
                 d = sign * axis + up * np.array([0, 0, 1.0])
-                own.append(d / np.linalg.norm(d))
+                if np.linalg.norm(d) > 1e-6:      # zero when the centres differ only along z
+                    own.append(d / np.linalg.norm(d))
+    def run(start, d):
+        """How far the part can go from start along d before it hits; reach if it gets away."""
+        for k in np.arange(H / 2, reach + H, H / 2):
+            if not clear(eye, start + d * k):
+                return k - H / 2
+        return reach
+
+    legs = [np.array(v, float) for v in ((0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))]
     for d in own + STRAIGHT:
-        if all(clear(eye, c + d * k) for k in np.arange(H / 2, reach + H, H / 2)):
+        far = run(c, d)
+        if far >= reach:
             return True
+        # Two moves: stop every 2 mm along the way and try leaving along an axis,
+        # as a planet does that slides into the middle of its ring and lifts out.
+        for k in np.arange(2.0, far + 1e-9, 2.0):
+            if any(run(c + d * k, leg) >= reach for leg in legs):
+                return True
 
     space = ob.SE3StateSpace()
     bounds = ob.RealVectorBounds(3)
@@ -231,25 +271,6 @@ def escapes(part, other, flex, budget):
     return ss.haveExactSolutionPath()
 
 
-def shape(m):
-    return round(m.volume, 0), tuple(np.round(np.sort(np.linalg.eigvalsh(m.moment_inertia)), -1))
-
-
-def kinds(parts, near):
-    """Group bodies that are the same shape in the same surroundings, so each group is checked once.
-
-    Surroundings: for each neighbour, its shape, how far its centre is from this
-    body's, and the gap between them. Two links in the same place on a loop match;
-    a wheel missing a neighbour that its twin has doesn't.
-    """
-    groups = {}
-    for i, q in enumerate(parts):
-        around = tuple(sorted((shape(parts[j].mesh), round(float(np.linalg.norm(parts[j].centre - q.centre)), 1),
-                               round(q.man.min_gap(parts[j].man, 1.0), 2)) for j in near[i]))
-        groups.setdefault((shape(q.mesh), around), []).append(i)
-    return list(groups.values())
-
-
 def check(stl):
     whole = load(stl)
     meshes = sorted(whole.split(only_watertight=False), key=lambda m: -m.volume)
@@ -261,10 +282,7 @@ def check(stl):
             for i in range(len(parts))]
     ok = True
     print(f"{stl}{' at ' + a.rev if a.rev else ''}: {len(parts)} bodies")
-    for group in kinds(parts, near):
-        i = group[0]
-        part = parts[i]
-        part.name = f"body {i}" + (f" (and {len(group) - 1} more like it)" if len(group) > 1 else "")
+    for i, part in enumerate(parts):
         best, rows = None, []
         if not a.profile:
             # Just the verdict: try the closest-fitting neighbours first, stop at one that holds.
@@ -303,14 +321,17 @@ def check(stl):
     return ok
 
 
-ROOT = Path(__file__).resolve().parent.parent
 if a.project:
     spec = ROOT / a.project / "slice.json"
     retired = json.loads(spec.read_text()).get("retired") if spec.exists() else None
     if retired:
         print(f"{a.project}: retired, not checked: {retired}", flush=True)
         os._exit(0)
-    stls = sorted((ROOT / a.project / "out").glob("*.stl"))
+    if a.rev:  # the STLs that were in the project at that revision
+        names = git("ls-tree", "--name-only", f"{a.rev}:{a.project}/out", cwd=ROOT).decode().split()
+        stls = sorted(ROOT / a.project / "out" / n for n in names if n.endswith(".stl"))
+    else:
+        stls = sorted((ROOT / a.project / "out").glob("*.stl"))
     if not stls:
         raise SystemExit(f"no STLs in {a.project}/out")
 else:
