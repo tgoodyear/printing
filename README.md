@@ -24,6 +24,7 @@
   renders/      Fit and look checks
 scripts/
   check_parts.py      Rebuilds a project and checks its parts against out/
+  escape.py           Searches for a way a print-in-place part can come out, allowing for flex
   slice.py            Slices a project's parts onto one plate with the Bambu Studio command line
   print.py            Sends a sliced plate to the printer over the LAN and starts it
   bed.py              Checks through the printer's camera whether anything is on the bed
@@ -78,3 +79,12 @@ python scripts/bed.py
 ## Checks
 
 `.github/workflows/tests.yml` runs `scripts/check_parts.py` for every project with a `build.py`. A run fails if any part is not watertight or not in one piece, or if a committed STL no longer matches its source. A print-in-place part, printed as several separate bodies already fitted together, is listed under `print_in_place` in its project's `slice.json` with its number of bodies, and is checked for that number instead. After changing a `build.py`, rebuild its `out/` and commit the STLs with it.
+
+The same workflow runs `scripts/escape.py` on every project (it needs `requirements-test.txt`). For each kind of part, and each neighbour within 1 mm of it, a motion planner ([OMPL](https://ompl.kavrakilab.org)) holds the neighbour still and looks for any combination of sliding and turning that takes the part right away. The part may push up to a set distance into the neighbour, which stands in for the plastic bending; that distance is raised until the part gets out. A part passes if at least one neighbour, on its own, holds it to 1 mm (`--need`). A project whose `slice.json` has a `"retired"` note, a design kept for the record that is known to come apart, is skipped. That is stricter than holding it in place among all its neighbours: a part caged by several loose parts together gets out once they shift.
+
+Checked against earlier prints: the first tread's wheels, which fell out, get out at 0 mm. The first and second planetary planets, which came out and broke, get out at 0.5 mm. The gyro rings and the tread's links, which held, need more than 3 mm. The search gives up after `--budget` seconds, so "held" means it found no way out in that time. It can't tell whether parts fuse in printing.
+
+```sh
+python scripts/escape.py --project tread
+python scripts/escape.py --stl tread/out/tread.stl --rev <commit>   # an earlier version
+```

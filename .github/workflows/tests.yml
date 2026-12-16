@@ -21,3 +21,17 @@ jobs:
           for build in */build.py; do
             python scripts/check_parts.py --project "$(dirname "$build")"
           done
+
+  escape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt -r requirements-test.txt
+      # Fail if any print-in-place part can come out with less than 1 mm of flex.
+      - run: |
+          for build in */build.py; do
+            python scripts/escape.py --project "$(dirname "$build")"
+          done
