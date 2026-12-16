@@ -227,7 +227,11 @@ if a.no_start:
     pr.close()
     sys.exit(0)
 
-mapping, mapping2, where = choose(trays(check_idle()), want=None if a.external else mapping)
+before = check_idle()
+# A stopped job leaves its error code (such as 50348044, "cancelled") in the report
+# until the next job starts, so only a code that wasn't there before counts.
+old_error = before.get("print_error")
+mapping, mapping2, where = choose(trays(before), want=None if a.external else mapping)
 level = not a.no_bed_leveling
 # Field set as the Bambu network plugin sends it (per ClusterM/open-bamboo-networking,
 # print_job.cpp). A reused sequence_id has been reported to make the printer refuse the job.
@@ -259,7 +263,9 @@ deadline = time.time() + 60
 while time.time() < deadline:
     time.sleep(3)
     s = pr.refresh()
-    if s.get("print_error"):
+    if not s.get("print_error"):
+        old_error = None           # cleared, so the same code coming back is a new failure
+    elif s["print_error"] != old_error:
         pr.close()
         sys.exit(f"printer reports error {s['print_error']} (hms: {s.get('hms')})")
     if s.get("gcode_state") in ("PREPARE", "RUNNING") and s.get("subtask_name") == name:
