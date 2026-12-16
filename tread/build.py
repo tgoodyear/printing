@@ -31,6 +31,7 @@ from pathlib import Path
 import numpy as np
 import trimesh
 from manifold3d import CrossSection, JoinType, Manifold
+from scipy.optimize import minimize
 
 p = argparse.ArgumentParser()
 p.add_argument("--out-dir", default="out")
@@ -45,7 +46,8 @@ p.add_argument("--rim", type=float, default=4.0, help="depth of the wheels' V ri
 p.add_argument("--axle", type=float, default=3.0, help="radius of each axle at its narrow ends")
 p.add_argument("--cone", type=float, default=2.5, help="how far each axle's cones stand out from its narrow ends")
 p.add_argument("--bar", type=float, default=2.4, help="thickness of the bar over the wheels")
-p.add_argument("--bar-gap", type=float, default=0.8, help="gap between the wheels' tops and the bar bridged over them")
+p.add_argument("--bar-gap", type=float, default=1.2, help="gap between the wheels' tops and the bars bridged over them")
+p.add_argument("--axle-gap", type=float, default=0.5, help="gap between each axle and its wheel, square to every face")
 p.add_argument("--travel", type=float, default=9.0, help="how far the ratchet lets the wheels be pulled apart")
 p.add_argument("--click", type=float, default=1.6, help="spacing of the ratchet's teeth")
 p.add_argument("--tooth", type=float, default=1.6, help="depth of the ratchet's teeth")
@@ -169,9 +171,11 @@ for i in range(N):
 
 # ---- wheels and frame
 RA, CA = a.axle, a.cone
-TW = T - a.bar_gap                 # wheels stop this far up, under the bar
+TW = T - 0.8                       # wheels stop this far up
+ZB = TW + a.bar_gap                # the bars over the wheels start this far up, above the frame
+SX = a.axle_gap * np.sqrt(2)       # the axle gap, sideways
 if TW < T - Z0:
-    raise SystemExit("--bar-gap cuts into the wheels' V rims")
+    raise SystemExit("the wheels' tops cut into their V rims")
 if TW < 2 * CA + 1:
     raise SystemExit("--cone is too big for the wheels' height")
 
@@ -182,7 +186,7 @@ def axle_outline(grow):
     return [(0, -1), (r0, -1), (r0, 0), (r0 + CA, CA), (r0 + CA, TW - CA), (r0, TW), (r0, T + 1), (0, T + 1)]
 
 
-HUB = RA + CA + S + 2.4            # the spoke holes start here, leaving the hub a solid wall
+HUB = RA + CA + SX + 2.4           # the spoke holes start here, leaving the hub a solid wall
 spoke_holes = CrossSection()
 for s in range(5):
     tri = xs_poly([(HUB, -2.2), (RB - 4.0, -0.42 * (RB - 4.0) + 0.3), (RB - 4.0, 0.42 * (RB - 4.0) - 0.3),
@@ -190,14 +194,15 @@ for s in range(5):
     spoke_holes += tri.rotate(s * 72 + 36)
 wheel = revolve([(0, 0), (RB, 0), (RB, Z0), (RB + VD, Z0 + VD), (RB, T - Z0), (RB, TW), (0, TW)])
 wheel -= Manifold.extrude(spoke_holes, T + 2).translate((0, 0, -1))
-wheel -= revolve(axle_outline(S))
+wheel -= revolve(axle_outline(SX))
 wheels = [wheel.translate((-D / 2, 0, 0)), wheel.rotate((0, 0, 36)).translate((D / 2, 0, 0))]
 
 YF = RP - H_IN - 0.6               # frame edge, clear of the feet on the straights
 frame = Manifold.extrude(CrossSection.square((D, 2 * YF)).translate((-D / 2, -YF)), T)
 R_TIP = RB + S + VD + 2.0
 for cx in (-D / 2, D / 2):
-    frame -= revolve(rim_outline(RB, S)).translate((cx, 0, 0))
+    # the wheels turn on their axles alone: the frame stands well clear of them
+    frame -= Manifold.cylinder(T + 2, RB + VD + 1.0, RB + VD + 1.0, SEG).translate((cx, 0, -1))
     # trim the thin points where the frame's edge meets each wheel
     tip = CrossSection.circle(R_TIP, SEG) - CrossSection.square((2 * RP, 2 * (YF - 2.0))).translate(
         (-RP, -(YF - 2.0)))
@@ -282,10 +287,12 @@ right_half = frame ^ Manifold.extrude(rect(XL + G, D, -D, D), T + 2).translate((
 left_half += run_x(tongue_yz(0), XL - 1, HX0 + 0.5) + head
 right_half -= run_x(tongue_yz(S), XL, XP + 1) + pocket
 
-axle = revolve(axle_outline(0)[2:6] + [(RA, T + 0.5), (0, T + 0.5), (0, 0)])
-for half, x0, x1, cx in ((0, -D / 2, XL, -D / 2), (1, XE + 0.5, D / 2, D / 2)):
-    bar = Manifold.extrude(rect(x0, x1, -BAR_W / 2, BAR_W / 2), a.bar).translate((0, 0, T))
-    bar += Manifold.extrude(CrossSection.circle(BAR_W / 2, SEG), a.bar).translate((cx, 0, T))
+axle = revolve(axle_outline(0)[2:6] + [(RA, ZB + 0.5), (0, ZB + 0.5), (0, 0)])
+# Each bar sits on a block on its half of the frame, which lifts it clear of the wheel.
+for half, x0, x1, cx, land in ((0, -D / 2, XL, -D / 2, (-lim, XL)), (1, XE + 0.5, D / 2, D / 2, (XE + 0.5, lim))):
+    bar = Manifold.extrude(rect(x0, x1, -BAR_W / 2, BAR_W / 2), a.bar).translate((0, 0, ZB))
+    bar += Manifold.extrude(CrossSection.circle(BAR_W / 2, SEG), a.bar).translate((cx, 0, ZB))
+    bar += Manifold.extrude(rect(land[0], land[1], -BAR_W / 2, BAR_W / 2), ZB - T + 0.01).translate((0, 0, T - 0.01))
     bar += axle.translate((cx, 0, 0))
     if half == 0:
         left_half += bar
@@ -338,8 +345,8 @@ for side in (1, -1):
             raise SystemExit(f"the ratchet doesn't hold {dx:.1f} mm out")
         dx += TP
 # The wheels turn on their axles without touching the frame, and can't come
-# off: moving 1 mm any way or tipping 8 degrees either way runs into the axle,
-# without counting on the frame's V grooves or the bar over it.
+# off: moving 1 mm any way or tipping 10 degrees either way runs into the axle,
+# without counting on the bar over it.
 for w in wheels:
     for deg in range(6, 72, 6):
         c = w.bounding_box()
@@ -352,7 +359,7 @@ for w in wheels:
     for v in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]:
         if not hit(own, w.translate(v)):
             raise SystemExit(f"a wheel can move 1 mm along {v}: its axle doesn't hold it")
-    TIP = 8                        # the axle's clearance lets a wheel wobble a few degrees, no more
+    TIP = 10                       # the axle's clearance lets a wheel wobble a few degrees, no more
     for tilt in [(TIP, 0, 0), (-TIP, 0, 0), (0, TIP, 0), (0, -TIP, 0)]:
         if not hit(own, w.translate(tuple(-centre)).rotate(tilt).translate(tuple(centre))):
             raise SystemExit(f"a wheel can tip {tilt} deg on its axle")
@@ -367,6 +374,93 @@ on_wheel = links[M + K // 2]
 for dz in (1, -1):
     if not hit(wheels[1], on_wheel.translate((0, 0, dz))):
         raise SystemExit("a link can slide off its wheel")
+
+# ---- the tread stays on the wheels
+# A plan-view model of the loop: each joint can stretch or close by its gap and
+# bends only over its range, and the feet can't go into a wheel. Search for the
+# shape that pulls the tread furthest off one wheel, and measure how far the
+# wheel's rim tip still reaches into the shallowest foot's groove. The tread can
+# only slide off a wheel where that is under the 1 mm the plastic can flex
+# (scripts/escape.py's margin); with the frame pulled out to the last click
+# before tight, it must keep 1.5 mm. The search is SLSQP from scipy, started
+# as printed and from two jittered copies of that.
+FLEX, KEEP = 1.0, 1.5
+J0 = np.array(joints)
+
+
+def feet(J):
+    """Each foot's inside face (its two corners and middle), and each link's length and direction."""
+    d = np.roll(J, -1, 0) - J
+    ln = np.linalg.norm(d, axis=1)
+    u = d / ln[:, None]
+    n = np.stack([u[:, 1], -u[:, 0]], 1)        # inward: the loop runs clockwise
+    f = J + n * H_IN
+    return np.concatenate([f - u * FOOT_W / 2, f, f + u * FOOT_W / 2]), ln, u
+
+
+def bends(u):
+    up = np.roll(u, 1, 0)
+    return -np.degrees(np.arctan2(up[:, 0] * u[:, 1] - up[:, 1] * u[:, 0], (up * u).sum(1)))
+
+
+def reach(F, cx):
+    return np.hypot(F[:, 0] - cx, F[:, 1])
+
+
+F0 = feet(J0)[0]
+CONTACT = reach(F0, D / 2).min() - S             # a foot's face touches the rim this close
+TIPR = RB + VD                                   # the rim tip
+
+
+def loop_ok(J, dw):
+    F, ln, u = feet(J)
+    b = bends(u)
+    return np.concatenate([ln - (P - G), P + G - ln, b - LO, HI - b, reach(F, -dw / 2) - CONTACT,
+                           reach(F, dw / 2) - CONTACT])
+
+
+def spread(dw):
+    J = J0.copy()
+    J[:, 0] += np.sign(J[:, 0]) * (dw - D) / 2
+    return J
+
+
+def taut():
+    """The widest the wheels can be apart with the loop still round them."""
+    r = minimize(lambda x: -x[-1], np.concatenate([J0.ravel(), [D]]), method="SLSQP",
+                 constraints=[{"type": "ineq", "fun": lambda x: loop_ok(x[:-1].reshape(-1, 2), x[-1])}],
+                 options={"maxiter": 500, "ftol": 1e-9})
+    return r.x[-1]
+
+
+def least_engagement(dw, side):
+    """How far the rim tip still reaches into a foot's groove with the tread pulled as far off the wheel as it goes."""
+    cx, worst = side * dw / 2, np.inf
+    for seed in range(3):
+        J = spread(dw) + np.random.default_rng(seed).normal(0, 0.3, J0.shape) * (seed > 0)
+        r = minimize(lambda x: -x[-1], np.concatenate([J.ravel(), [reach(feet(J)[0], cx).min()]]), method="SLSQP",
+                     constraints=[{"type": "ineq", "fun": lambda x: np.concatenate(
+                         [loop_ok(x[:-1].reshape(-1, 2), dw), reach(feet(x[:-1].reshape(-1, 2))[0], cx) - x[-1]])}],
+                     options={"maxiter": 1000, "ftol": 1e-9})
+        J = r.x[:-1].reshape(-1, 2)
+        if loop_ok(J, dw).min() > -1e-3:
+            worst = min(worst, TIPR - reach(feet(J)[0], cx).min())
+    if not np.isfinite(worst):
+        raise SystemExit("the tread model found no shape that fits: check the model")
+    return worst
+
+
+DT = taut()                       # wheel centres, with the axles' play taken up
+if DT + 2 * SX > D + TR:
+    raise SystemExit(f"the ratchet can't take up the slack: the tread goes tight at {DT + 2 * SX - D:.1f} mm, "
+                     f"past the {TR:.0f} mm travel")
+# At worst the last click before tight is a whole click short.
+TIGHT = min(least_engagement(DT - TP, side) for side in (-1, 1))
+if TIGHT < KEEP:
+    raise SystemExit(f"tightened, the tread can lift off a wheel until the rim reaches only {TIGHT:.2f} mm into its "
+                     f"grooves; it needs {KEEP} mm")
+LOOSE = least_engagement(D - 2 * SX, 1)
+
 
 if __name__ == "__main__":
     out = Path(a.out_dir)
@@ -384,3 +478,6 @@ if __name__ == "__main__":
     print(f"tread.stl  {len(parts)} separate bodies ({N} links), {np.round(t.extents, 1)} mm, {t.volume / 1000:.1f} cm3")
     print(f"closest parts {gap:.2f} mm apart; pitch radius {RP:.1f}, wheels {2 * (RB + VD):.1f} across, bend {BEND:.1f} deg round the wheels, "
           f"joints bend {LO:.0f} to {HI:.1f} deg; the ratchet pulls the wheels {TR:.0f} mm further apart, {TP:.1f} mm a click")
+    print(f"the tread goes tight {DT + 2 * SX - D:.1f} mm out; a click short of that, the rims still reach "
+          f"{TIGHT:.1f} mm into the feet's grooves at worst ({VD - S:.1f} as printed); "
+          f"before it's tightened, {LOOSE:.1f} mm{' (it can come off)' if LOOSE < FLEX else ''}")
