@@ -432,6 +432,8 @@ def taut():
     r = minimize(lambda x: -x[-1], np.concatenate([J0.ravel(), [D]]), method="SLSQP",
                  constraints=[{"type": "ineq", "fun": lambda x: loop_ok(x[:-1].reshape(-1, 2), x[-1])}],
                  options={"maxiter": 500, "ftol": 1e-9})
+    if not r.success or loop_ok(r.x[:-1].reshape(-1, 2), r.x[-1]).min() < -1e-3:
+        raise SystemExit(f"the tread model couldn't find how far apart the wheels go: {r.message}")
     return r.x[-1]
 
 
@@ -445,10 +447,10 @@ def least_engagement(dw, side):
                          [loop_ok(x[:-1].reshape(-1, 2), dw), reach(feet(x[:-1].reshape(-1, 2))[0], cx) - x[-1]])}],
                      options={"maxiter": 1000, "ftol": 1e-9})
         J = r.x[:-1].reshape(-1, 2)
-        if loop_ok(J, dw).min() > -1e-3:
+        if r.success and loop_ok(J, dw).min() > -1e-3:
             worst = min(worst, TIPR - reach(feet(J)[0], cx).min())
     if not np.isfinite(worst):
-        raise SystemExit("the tread model found no shape that fits: check the model")
+        raise SystemExit("the tread model's search didn't settle on a shape that fits: check the model")
     return worst
 
 
