@@ -183,7 +183,7 @@ HUB = RA + CA + S + 2.4            # the spoke holes start here, leaving the hub
 spoke_holes = CrossSection()
 for s in range(5):
     tri = xs_poly([(HUB, -2.2), (RB - 4.0, -0.42 * (RB - 4.0) + 0.3), (RB - 4.0, 0.42 * (RB - 4.0) - 0.3),
-                   (6.5, 2.2)])
+                   (HUB, 2.2)])
     spoke_holes += tri.rotate(s * 72 + 36)
 wheel = revolve([(0, 0), (RB, 0), (RB, Z0), (RB + VD, Z0 + VD), (RB, T - Z0), (RB, TW), (0, TW)])
 wheel -= Manifold.extrude(spoke_holes, T + 2).translate((0, 0, -1))
@@ -200,9 +200,9 @@ for cx in (-D / 2, D / 2):
     frame -= Manifold.extrude(tip, T + 2).translate((cx, 0, -1))
 BAR_W = 2 * (RA + 2.0)
 bar = Manifold.extrude(CrossSection.square((D, BAR_W)).translate((-D / 2, -BAR_W / 2)), a.bar).translate((0, 0, T))
+axle = revolve(axle_outline(0)[2:6] + [(RA, T + 0.5), (0, T + 0.5), (0, 0)])
 for cx in (-D / 2, D / 2):
     bar += Manifold.extrude(CrossSection.circle(BAR_W / 2, SEG), a.bar).translate((cx, 0, T))
-    axle = revolve(axle_outline(0)[2:6] + [(RA, T + 0.5), (0, T + 0.5), (0, 0)])
     bar += axle.translate((cx, 0, 0))
 frame += bar
 assert len(frame.decompose()) == 1, "the frame falls apart"
@@ -221,7 +221,7 @@ for v in [(1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]:
         raise SystemExit(f"a link can move 1 mm along {v} from the next: the joint doesn't hold")
 # The wheels turn on their axles without touching the frame, and can't come
 # off: moving 1 mm any way or tipping 8 degrees either way runs into the axle,
-# without counting on the frame's V grooves.
+# without counting on the frame's V grooves or the bar over it.
 for w in wheels:
     for deg in range(6, 72, 6):
         c = w.bounding_box()
@@ -230,12 +230,13 @@ for w in wheels:
             raise SystemExit(f"a wheel touches the frame when turned {deg} deg")
     c = w.bounding_box()
     centre = np.array([(c[0] + c[3]) / 2, 0, T / 2])
+    own = axle.translate((centre[0], 0, 0))
     for v in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]:
-        if not hit(bar, w.translate(v)):
+        if not hit(own, w.translate(v)):
             raise SystemExit(f"a wheel can move 1 mm along {v}: its axle doesn't hold it")
     TIP = 8                        # the axle's clearance lets a wheel wobble a few degrees, no more
     for tilt in [(TIP, 0, 0), (-TIP, 0, 0), (0, TIP, 0), (0, -TIP, 0)]:
-        if not hit(bar, w.translate(tuple(-centre)).rotate(tilt).translate(tuple(centre))):
+        if not hit(own, w.translate(tuple(-centre)).rotate(tilt).translate(tuple(centre))):
             raise SystemExit(f"a wheel can tip {tilt} deg on its axle")
 # Every part clears every neighbour by nearly the full gap, as printed.
 pairs = [(frame, w) for w in wheels] + [(w, l) for w in wheels for l in links] + \
