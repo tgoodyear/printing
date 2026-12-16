@@ -263,7 +263,9 @@ deadline = time.time() + 60
 while time.time() < deadline:
     time.sleep(3)
     s = pr.refresh()
-    if s.get("print_error") and s.get("print_error") != old_error:
+    if not s.get("print_error"):
+        old_error = None           # cleared, so the same code coming back is a new failure
+    elif s["print_error"] != old_error:
         pr.close()
         sys.exit(f"printer reports error {s['print_error']} (hms: {s.get('hms')})")
     if s.get("gcode_state") in ("PREPARE", "RUNNING") and s.get("subtask_name") == name:
