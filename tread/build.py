@@ -220,6 +220,8 @@ BAR_W = 2 * (RA + 2.0)
 # over the teeth; pushed together, a tooth's square face stops on a wall tooth's
 # square face.
 TR, TP, TH = a.travel, a.click, a.tooth
+if not all(np.isfinite(v) and v > 0 for v in (TR, TP, TH)):
+    raise SystemExit("--travel, --click and --tooth must be positive")
 TM = 5.0                           # length of the mouth
 HL = 11.0                          # length of the head
 ROOT = 2.5                         # the arms grow from the front of the head, this long

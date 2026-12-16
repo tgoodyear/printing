@@ -20,9 +20,8 @@ mesh = trimesh.load(args.stl)
 parts = sorted(mesh.split(only_watertight=False), key=lambda q: -q.volume)
 # The four biggest bodies are the frame's two halves and the wheels; the halves
 # stand taller, with the bar on top.
-big = parts[:4]
-halves = [q for q in big if q.extents[2] > 11]
-wheels = [q for q in big if q.extents[2] <= 11]
+big = sorted(parts[:4], key=lambda q: -q.extents[2])
+halves, wheels = big[:2], big[2:]
 links = parts[4:]
 assert len(halves) == 2 and len(wheels) == 2
 colour = {id(halves[0]): "#e8a25a", id(halves[1]): "#d98b3a"}
