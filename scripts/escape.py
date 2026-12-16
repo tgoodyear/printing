@@ -9,22 +9,28 @@ every combination of sliding and turning the part for a path that takes it
 right away. Plastic bends, so the path may push into the neighbour a little:
 FLEX is how far the two may overlap. The planner tries larger and larger FLEX
 until the part gets out, and that is how firmly the neighbour holds it.
+By default it only answers the question that decides a pass, trying each
+neighbour at --need mm and stopping at the first that holds; --profile bisects
+the --flex values for every neighbour instead, which takes much longer.
 
 A project whose slice.json has a "retired" note (a design kept for the record
 that is known to come apart) is skipped.
 
-A part counts as held when at least one neighbour, on its own, holds it to at
-least --need mm of flex. Holding against neighbours one at a time is the point:
+A part counts as held when at least one neighbour, on its own, is shown to
+hold it at --need mm of flex. Holding against neighbours one at a time is the point:
 a part caged only by several loose parts together (a wheel held in by the slack
 links of a tread, a planet held between a sun and a flexing ring) gets out as
 soon as they shift, so it doesn't count. The script exits 1 if any part isn't
 held.
 
 How overlap is measured: each part is rasterised at --step mm and every voxel
-gets its depth below the surface. A neighbour may go FLEX / 2 into each part,
-except where a wall is thin: there it may go no further than half way to the
-wall's middle, so a thin wall can bend but a part can't pass through it. Each
-pose is tested with points spread over both parts' surfaces.
+gets its depth below the surface. Each pose is tested with points spread over
+both parts' surfaces: none may be more than FLEX inside the other part, so the
+two overlap by at most FLEX. Nor may any cross the core down the middle of
+every wall, so a thin wall can be pushed into but not passed through.
+
+Identical parts are checked once per group, and only when their surroundings
+match too: the same kinds of neighbour at the same distances and gaps.
 
 A path the planner doesn't find in --budget seconds is taken as no path, so a
 "held" result means held as far as the search could tell. Slicing problems,
@@ -60,6 +66,9 @@ p.add_argument("--flex", default="0,0.25,0.5,0.75,1,1.5,2,3", help="flex values 
 p.add_argument("--budget", type=float, default=20.0, help="seconds of search for each flex value")
 p.add_argument("--step", type=float, default=0.2, help="voxel size, mm")
 p.add_argument("--spacing", type=float, default=0.5, help="spacing of the test points on each surface, mm")
+p.add_argument("--profile", action="store_true",
+               help="for every neighbour, bisect --flex for how much flex it holds to, rather than stopping at "
+                    "the first neighbour that holds the part at --need")
 p.add_argument("--seed", type=int, default=1)
 a = p.parse_args()
 
@@ -68,9 +77,15 @@ from ompl import base as ob, geometric as og, util as ou  # noqa: E402  (after a
 ou.setLogLevel(ou.LOG_WARN)
 ou.RNG.setSeed(a.seed)
 rng = np.random.default_rng(a.seed)
-FLEX = [float(v) for v in a.flex.split(",")]
+# Always try --need itself, so a pass means it was shown to hold at exactly that flex.
+FLEX = sorted(set([float(v) for v in a.flex.split(",")] + [a.need]))
+# Straight lines to try before planning: the 26 grid directions and 100 more spread
+# evenly over the sphere (a Fibonacci lattice); escape() adds the line through both centres.
+_k = np.arange(100) + 0.5
+_z, _phi = 1 - 2 * _k / 100, np.pi * (1 + 5 ** 0.5) * _k
 STRAIGHT = [d / np.linalg.norm(d) for d in
-            np.array(np.meshgrid([-1, 0, 1], [-1, 0, 1], [-1, 0, 1])).reshape(3, -1).T if d.any()]
+            np.array(np.meshgrid([-1, 0, 1], [-1, 0, 1], [-1, 0, 1])).reshape(3, -1).T if d.any()] + \
+    list(np.column_stack([np.sqrt(1 - _z ** 2) * np.cos(_phi), np.sqrt(1 - _z ** 2) * np.sin(_phi), _z]))
 H = a.step
 
 
@@ -119,6 +134,12 @@ class Part:
                 layer ^= MplPath(q).contains_points(pix)
             occ[:, :, k] = layer.reshape(n[0], n[1])
         self.depth = ndimage.distance_transform_edt(occ) * H
+        # The core: the ridge down the middle of every wall, where depth is a local
+        # maximum, thickened by a voxel so it has no gaps. However much flex is
+        # allowed, nothing may cross it, so a neighbour can push into a thin wall
+        # but never through it.
+        ridge = (self.depth > 0) & (self.depth >= ndimage.maximum_filter(self.depth, size=3))
+        self.core = ndimage.binary_dilation(ridge, structure=np.ones((3, 3, 3), bool)) & occ
         count = max(200, int(mesh.area / a.spacing ** 2))
         self.points, _ = trimesh.sample.sample_surface_even(mesh, count, seed=a.seed)
         self._solid = {}
@@ -126,14 +147,7 @@ class Part:
     def solid(self, flex):
         """Voxels a neighbour may not reach when the two may overlap by flex."""
         if flex not in self._solid:
-            half = flex / 2
-            if half <= 0:
-                s = self.depth > 0
-            else:
-                r = int(np.ceil(2 * half / H))
-                wall = ndimage.maximum_filter(self.depth, size=2 * r + 1)   # about half the local wall thickness
-                s = self.depth > np.minimum(half, wall / 2)
-            self._solid[flex] = s
+            self._solid[flex] = (self.depth > flex) | self.core
         return self._solid[flex]
 
     def inside(self, pts, flex):
@@ -150,23 +164,36 @@ def escapes(part, other, flex, budget):
     """Can part get right away from other, held still, if they may overlap by flex?"""
     c = part.centre
     pa = part.points - c                       # part's points, about its centre
-    reach = part.radius + other.radius + 2.0
-    pb = other.points[np.linalg.norm(other.points - c, axis=1) < part.radius + 2.0]
+    # Far enough that the two bounding spheres can't meet, from wherever their centres start.
+    reach = np.linalg.norm(other.centre - c) + part.radius + other.radius + 2.0
+    pb_all = other.points
 
     def clear(rot, t):
         if other.inside(pa @ rot.T + t, flex).any():
             return False
+        # The neighbour's points that could be inside the part where it is now.
+        pb = pb_all[np.linalg.norm(pb_all - t, axis=1) < part.radius + 2 * H]
         return not (len(pb) and part.inside((pb - t) @ rot + c, flex).any())
 
     def valid(s):
         q = s.rotation()
         return clear(Rotation.from_quat([q.x, q.y, q.z, q.w]).as_matrix(), np.array([s.getX(), s.getY(), s.getZ()]))
 
-    # Most ways out are straight lines: try 26 directions before planning.
+    # Most ways out are straight lines: try those first, starting with the line
+    # through both centres (a planet slides in towards the sun, away from the ring)
+    # and that line tipped up and down.
     eye = np.eye(3)
     if not clear(eye, c):
         raise SystemExit(f"{part.name} already overlaps {other.name} by more than {flex} mm as printed")
-    for d in STRAIGHT:
+    axis = c - other.centre
+    own = []
+    if np.linalg.norm(axis) > 1e-6:
+        axis = axis / np.linalg.norm(axis)
+        for sign in (1, -1):
+            for up in (0, 1, -1):
+                d = sign * axis + up * np.array([0, 0, 1.0])
+                own.append(d / np.linalg.norm(d))
+    for d in own + STRAIGHT:
         if all(clear(eye, c + d * k) for k in np.arange(H / 2, reach + H, H / 2)):
             return True
 
@@ -204,12 +231,22 @@ def escapes(part, other, flex, budget):
     return ss.haveExactSolutionPath()
 
 
-def kinds(meshes):
-    """Group bodies that are the same shape, so each kind is checked once."""
+def shape(m):
+    return round(m.volume, 0), tuple(np.round(np.sort(np.linalg.eigvalsh(m.moment_inertia)), -1))
+
+
+def kinds(parts, near):
+    """Group bodies that are the same shape in the same surroundings, so each group is checked once.
+
+    Surroundings: for each neighbour, its shape, how far its centre is from this
+    body's, and the gap between them. Two links in the same place on a loop match;
+    a wheel missing a neighbour that its twin has doesn't.
+    """
     groups = {}
-    for i, m in enumerate(meshes):
-        key = (round(m.volume, 0), tuple(np.round(np.sort(np.linalg.eigvalsh(m.moment_inertia)), -1)))
-        groups.setdefault(key, []).append(i)
+    for i, q in enumerate(parts):
+        around = tuple(sorted((shape(parts[j].mesh), round(float(np.linalg.norm(parts[j].centre - q.centre)), 1),
+                               round(q.man.min_gap(parts[j].man, 1.0), 2)) for j in near[i]))
+        groups.setdefault((shape(q.mesh), around), []).append(i)
     return list(groups.values())
 
 
@@ -220,16 +257,29 @@ def check(stl):
         print(f"{stl}: one body, nothing to check")
         return True
     parts = [Part(m, f"body {i}") for i, m in enumerate(meshes)]
+    near = [[j for j in range(len(parts)) if j != i and parts[i].man.min_gap(parts[j].man, 1.0) < 1.0]
+            for i in range(len(parts))]
     ok = True
     print(f"{stl}{' at ' + a.rev if a.rev else ''}: {len(parts)} bodies")
-    for group in kinds(meshes):
-        part = parts[group[0]]
-        part.name = f"{len(group)} x body {group[0]} ({part.mesh.volume / 1000:.2f} cm3)"
-        near = [j for j in range(len(parts)) if j != group[0] and
-                part.man.min_gap(parts[j].man, 1.0) < 1.0]
-        best, rows = 0.0, []
-        for j in near:
-            # Bisect for the smallest flex value at which the part gets out.
+    for group in kinds(parts, near):
+        i = group[0]
+        part = parts[i]
+        part.name = f"body {i}" + (f" (and {len(group) - 1} more like it)" if len(group) > 1 else "")
+        best, rows = None, []
+        if not a.profile:
+            # Just the verdict: try the closest-fitting neighbours first, stop at one that holds.
+            for j in sorted(near[i], key=lambda j: part.man.min_gap(parts[j].man, 1.0)):
+                if not escapes(part, parts[j], a.need, a.budget):
+                    best = a.need
+                    rows.append(f"    body {j} holds it at {a.need} mm flex")
+                    break
+                rows.append(f"    against body {j}: gets out at {a.need} mm flex")
+            near_i = []
+        else:
+            near_i = near[i]
+        for j in near_i:
+            # Bisect for the largest flex at which the part is still held (FLEX[lo])
+            # and the smallest at which it gets out (FLEX[hi]).
             lo, hi = -1, len(FLEX)
             while hi - lo > 1:
                 mid = (lo + hi) // 2
@@ -237,26 +287,30 @@ def check(stl):
                     hi = mid
                 else:
                     lo = mid
-            held = FLEX[hi] if hi < len(FLEX) else None
-            rows.append(f"    against body {j}: " +
-                        (f"gets out at {held} mm flex" if held is not None else f"held past {FLEX[-1]} mm flex"))
-            best = max(best, held if held is not None else float("inf"))
-        verdict = "held" if best >= a.need else "NOT HELD"
-        ok &= best >= a.need
-        print(f"  {part.name}: {verdict} (best single neighbour: "
-              f"{'more than ' + str(FLEX[-1]) if best == float('inf') else best} mm)")
+            holds = FLEX[lo] if lo >= 0 else None
+            out = f"gets out at {FLEX[hi]} mm" if hi < len(FLEX) else f"no way out found up to {FLEX[-1]} mm"
+            rows.append(f"    against body {j}: holds to {holds if holds is not None else '-'} mm flex, {out}")
+            if holds is not None and (best is None or holds > best):
+                best = holds
+        held = best is not None and best >= a.need
+        ok &= held
+        how = (f"best single neighbour holds to {best if best is not None else 'no'} mm flex; need {a.need}"
+               if a.profile else ("a neighbour holds it" if held else "no single neighbour holds it") +
+               f" at {a.need} mm flex")
+        print(f"  {part.name}, {part.mesh.volume / 1000:.2f} cm3: {'held' if held else 'NOT HELD'} ({how})")
         print("\n".join(rows))
         sys.stdout.flush()
     return ok
 
 
+ROOT = Path(__file__).resolve().parent.parent
 if a.project:
-    spec = Path(a.project, "slice.json")
+    spec = ROOT / a.project / "slice.json"
     retired = json.loads(spec.read_text()).get("retired") if spec.exists() else None
     if retired:
         print(f"{a.project}: retired, not checked: {retired}", flush=True)
         os._exit(0)
-    stls = sorted(Path(a.project, "out").glob("*.stl"))
+    stls = sorted((ROOT / a.project / "out").glob("*.stl"))
     if not stls:
         raise SystemExit(f"no STLs in {a.project}/out")
 else:
