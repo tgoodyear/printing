@@ -3,7 +3,7 @@
     python scripts/escape.py --project tread
     python scripts/escape.py --stl some.stl --need 1.0
 
-For each kind of part in the plate's STL, and each neighbour within 1 mm of it,
+For each part in the plate's STL, and each neighbour within 1 mm of it,
 a motion planner (OMPL's RRT-Connect) holds the neighbour still and searches
 every combination of sliding and turning the part for a path that takes it
 right away. Plastic bends, so the path may push into the neighbour a little:
