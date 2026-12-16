@@ -35,3 +35,15 @@ jobs:
           for build in */build.py; do
             python scripts/escape.py --project "$(dirname "$build")"
           done
+
+  hold:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt -r requirements-test.txt
+      # The tread's 3D model: set tight, it must not peel off the core.
+      - run: cd tread && python hold.py --jobs 4

@@ -1,49 +1,80 @@
 # Tread
 
-A print-in-place tread fidget: a loop of 26 links runs round two spoked wheels on a frame, like a tank track. Stand it on edge and roll it along the desk or your palm, or hold the frame and push the tread round with your thumb. It all prints in one go, flat, with no supports; the bars over the wheels print as bridges.
+A print-in-place tread fidget: a loop of 28 links runs round a solid core, like a tank track with no wheels. Stand it on edge and roll it along the desk or your palm, or hold the core and push the tread round with your thumb. It all prints in one go, flat, with no supports.
 
-![The tread as printed, the ratchet from above, a cut through an axle, and standing on its tread](renders/tread.png)
+![The tread as printed, the core from above, a cut along the core's middle, and standing on its tread](renders/tread.png)
 
 ## Parts
 
 | File | What it is | Print |
 |---|---|---|
-| `out/tread.stl` | The frame's two halves, two wheels and 26 links in place, as 30 separate bodies with a 0.4 mm gap between them, 154 × 76 × 12.8 mm | As is, flat on the bed, no supports, no brim |
+| `out/tread.stl` | The core (two halves, a slide and a cam with its knob) and 28 links in place, as 32 separate bodies with a 0.4 mm gap between them, 167 × 76 × 20.6 mm | As is, flat on the bed, no supports, no brim |
 
-`python scripts/slice.py --project tread` from the repo root writes `sliced/tread-pla.gcode.3mf`: about 3 h 32 min and 69 g of PLA, with 3 walls and 15% infill. The brim is off, because a brim would join the links to each other.
+`python scripts/slice.py --project tread` from the repo root writes `sliced/tread-pla.gcode.3mf`: about 3 h 40 min and 74 g of PLA, with 3 walls and 15% infill. The brim is off, because a brim would join the links to each other.
 
-After printing, bend each joint and turn each wheel by hand until it moves freely. Then hold one wheel's half of the frame in each hand and pull them apart: the ratchet clicks every 1.6 mm. Stop at the last click before the tread goes tight, and run it round a few times.
+## Setting it up
+
+1. Bend each joint by hand until it moves freely, and turn the knob back and forth a little.
+2. Hold one half of the core in each hand and pull them apart. The ratchet clicks every 4 mm and holds. Stop at the last click before the tread goes tight.
+3. Turn the knob anticlockwise (seen from above) until the tread is tight. The cam pushes the halves up to 5 mm further apart, smoothly, and stays wherever you stop.
+
+Set it tight. The 3D model shows the tread can work its way off the core when it is even 1 mm short of tight.
+
+If you turn the knob past the end of the cam, the slide drops back to the start of the spiral. Turn it round again.
 
 ## How it works
 
-Each link has a socket ring at one end and a bead on a neck at the other, and the bead sits in the next link's ring. The bead is a cylinder with 45° ends, and the ring's lips close over those ends, so the links hold each other up and down as well as along the loop. Everything else is straight up and down, so nothing overhangs more than 45°.
+Each link has a socket ring at one end and a bead on a neck at the other, and the bead sits in the next link's ring. The bead is a cylinder with 45° ends, and the ring's lips close over those ends, so the links hold each other up and down as well as along the loop. The ring's mouth is cut to fit the neck's sweep over the bend range, −3° to 30°, so the tread bends inward round the core's ends, 25.7° at each joint, but can't bend outward.
 
-The ring's mouth is cut to fit the neck's sweep over the bend range, −3° to 30°, and no further. The tread bends inward round the wheels, 25.7° at each joint, but it can't bend outward. That makes a straight run stiff when it's pushed in, so the bottom run carries the frame when you roll it on the desk.
+The core is a flat stadium with a 45° V ridge, 4 mm deep, all the way round its edge. Each link's foot has a matching V groove that runs on the ridge. There are no wheels: the tread slides round the core, like the Finger Treads design on MakerWorld.
 
-The wheels have a 45° V rim, 4 mm deep, set back from the feet far enough that a foot tilted round a wheel still clears it by 0.4 mm. Each link's foot has a matching V groove that runs on the rims, so the tread can't slide off the wheels. Each wheel turns on an axle that comes down from a bar over the top of the wheel; the bar sits on that wheel's half of the frame. The axle is a pin with two 45° cones, and the hole through the wheel's hub has the same shape grown by a 0.5 mm gap, so the cones hold the wheel up and down as well as sideways. Each bar sits on a block on its half of the frame and bridges about 19 mm over its wheel, 1.2 mm above it, so a little sag in the bridge doesn't reach the wheel. The frame stays 1 mm clear of the wheels' rims.
+Each joint can stretch by its gap, so the loop as printed is slack, and a slack loop peels off the ridge one link at a time. The core is in two halves with a slide between them, and pulling the halves apart takes the slack up:
 
-The second print's wheels turned, but stiffly. Three things could rub, so all three changed: the axle gap went from 0.4 to 0.5 mm, the bar from 0.8 to 1.2 mm above the wheel, and the frame's V grooves round the rims (left over from before the axles) are gone.
+- The slide is a bar with 45° top and bottom faces. It runs through a channel in the left half and a mouth in the right half, so it can only move lengthways.
+- The slide's front end is a head in a pocket in the right half. Two springy arms on the head have teeth that sit between saw teeth on the pocket's walls. Pulled apart, the arms flex and click over the teeth; pushed together, the teeth's square faces catch. Each tooth has a flat tip 0.8 mm wide and is printed already sitting in its notch, because a sharp tip loses about 0.6 mm to the nozzle's rounding. The ratchet travels 15 mm.
+- The slide's back end is a narrow nose resting on a cam in the left half. The cam is a spiral that grows from 4.5 to 9.5 mm in radius over 330°, so turning it pushes the slide out by up to 4.9 mm. The spiral slopes at most 10.9°, shallow enough that the tread's pull can't turn it back.
+- The cam turns on a hub that rises through a hole in a roof over the cam and ends in a knob. The roof's underside is a 45° bowl, and the cam's top follows it a gap below, so the cam can't lift out. The knob flares out at 45° above a countersink round the hole, so the cam can't drop out of the bottom. The left half stands 4 mm above the tread round the cam to make room for the bowl.
 
-The first print had no axles: the frame's V grooves were all that held the wheels, and they wrap less than half way round a wheel. The wheels fell out as soon as it was picked up.
+Every face that points down is 45° or steeper, so nothing hangs in the air.
 
-Each joint can stretch by its 0.4 mm gap, and the feet and wheels can sit up to 0.57 mm in on their rims and axles, so the loop as printed has up to about 16 mm of slack. The second print had a one-piece frame, and its tread hung loose off the wheels. So the frame is now in two halves, one per wheel, on a ratchet slide, and pulling them apart takes the slack up. The left half has a tongue that runs through a mouth in the right half into a pocket. The tongue has 45° top and bottom faces that the mouth closes over, so the halves only slide lengthways. On the tongue's end is a head with two springy arms, each with a tooth at its tip that sits between saw teeth on the pocket walls. Pulled apart, the arms flex 0.6 mm and click over the teeth; pushed together, the teeth's square faces catch. It slides 9 mm, and the head stops on the mouth at the end. Each wheel gets a bar of its own, and the bars sit on their own halves.
+### Earlier prints
+
+- The first had wheels held only by the frame's V grooves, and they fell out as soon as it was picked up.
+- The second added axles, but the frame was one piece and the tread hung loose off the wheels.
+- The third split the frame into two halves on a 1.6 mm-click ratchet. A wheel still came off with the frame fully pulled out, because the V rims cammed the tread outward and the axles let the wheels tip. And the ratchet's arm teeth had been cut down to slivers that printed as nubs about 1 mm clear of the wall, so nothing caught.
+- A fourth design, the solid core with a 4 mm-click ratchet alone, never printed: the 3D model showed the tread peeling off a click short of tight. That is why the cam is there.
 
 ## Checks
 
-The build stops unless all of these hold:
+`build.py` stops unless all of these hold:
+
 - Two links bend from −3° to 29.7° without touching, and hit each other 6° past either end of that range.
 - A link moved 1 mm from its neighbour (pulled apart, sideways either way, or up or down) hits it, so the joint can't come apart.
-- The frame's halves slide 9 mm apart and no further, can't move 1 mm any other way, and at every click both arms' teeth sit clear in a notch and catch when pushed back.
-- Each wheel turns in the frame without touching it. On its axle alone, moving it 1 mm any way or tipping it 10° runs into the axle, so it can't come off.
-- A link on a wheel can't slide off it up or down.
-- The tread stays on the wheels. A plan-view model of the loop lets each joint stretch or close by its gap and bend only over its range, and keeps the feet out of the wheels. SciPy's SLSQP then searches for the shape that pulls the tread furthest off each wheel, and the check measures how far the rim's tip still reaches into the shallowest foot's groove. The tread goes tight with the frame pulled out 8.5 mm (axle play included), inside the 9 mm the ratchet allows. A whole click short of that, the worst case still has the rims 2.9 mm into the grooves; the check needs 1.5 mm, which leaves 1 mm for the plastic to flex. The build also reports the same figure as printed, before tightening: −1.4 mm. There the tread can come right off a wheel, so tighten it straight after freeing the joints.
-- No two parts are closer than 90% of the 0.4 mm gap as printed, measured as the true shortest distance, so none fuse.
+- The slide moves the ratchet's full 15 mm in the right half and no further, and can't move 1 mm sideways or up or down in either half.
+- At every click both arms' teeth sit clear in a notch and catch when pushed back. Shrunk the way the printer shrinks them (every face 0.1 mm in, sharp corners rounded off), the teeth still overlap by 1.5 mm, or 1.1 mm with the head pushed sideways as far as its play allows.
+- Turned in 15° steps over its whole range, the cam clears the left half and the slide, the slide moves out steadily, and pushing the slide back runs it into the cam.
+- The cam can't move 1 mm any way.
+- A link on an end of the core can't slide off it up or down.
+- No two parts are closer than 90% of the gap as printed (the ratchet's teeth have their own 0.3 mm gap), measured as the true shortest distance, so none fuse.
+- No part has more than 1.5 mm² of downward face flatter than 45°.
+
+`python scripts/escape.py --project tread` checks that no part can be wiggled out: each of the 32 bodies is held by a single neighbour with 1 mm of flex allowed.
+
+`hold.py` checks that the tread, set tight, stays on the core. It is a 3D model of the loop: every link is free in all six directions, each joint keeps its bead inside the next ring's real 45° lips and bends only over its range, and each foot's groove stays clear of the ridge. Every part is taken 0.2 mm undersize on every face, so every gap is 0.4 mm wider than drawn. The search peels the links round an end off one at a time, pushing each groove off the ridge a step at a time while the ones already off stay off (SciPy's SLSQP with exact gradients from JAX). With the current build:
+
+1. As printed, all 10 links round the right end peel off, so the search does find an escape when there is one.
+2. The loop goes tight with the halves 15.0 mm apart.
+3. 1.5 mm short of tight, all 10 still peel off. The search still finds escapes this close to tight.
+4. 0.25 mm short of tight, nothing past the straights peels off either end, and every link round the ends stays at least 1.29 mm onto the ridge. The check needs 0.5 mm.
+
+A result of "holds" means the search found no way off. It does not prove there is none.
 
 ## Changing it
 
-`render.py` draws `renders/tread.png` from `out/tread.stl` (`pip install -r requirements-render.txt` at the repo root first).
+`render.py` draws `renders/tread.png` from `out/tread.stl` (`pip install -r requirements-render.txt` at the repo root first). `hold.py` needs `requirements-test.txt` and takes about 20 minutes with `--jobs 4`.
 
 ```bash
 python build.py --out-dir out
-python build.py --help   # sizes: height, pitch, links round each wheel and along each straight, gap, bead, neck, rim, axle, cone, bar, bar gap, axle gap, ratchet travel, click and tooth
+python build.py --help   # sizes: height, pitch, links round each end and along each straight, gap, bead, neck, ridge depth, finger holes, ratchet travel, click, tooth and arm, cam rise and radius, boss and knob
+python hold.py --jobs 4  # the same options as build.py, plus --delta, --short, --control and --keep
 ```
