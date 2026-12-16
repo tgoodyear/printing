@@ -3,7 +3,8 @@
 Roll it along the desk or your palm like a tank track, or hold the frame
 and push the tread round with your thumb. It has no end.
 
-Every part prints flat at the full height T:
+Every part prints flat at the full height T, except the bar over the
+wheels, which bridges above them:
 - Links. Each has a socket ring at one end and a bead on a neck at the
   other; the bead sits in the next link's ring. The bead is a cylinder
   with 45 degree ends, and the ring's lips close over those ends, so
@@ -13,8 +14,12 @@ Every part prints flat at the full height T:
   makes a straight run of tread stiff when it's pushed in.
 - Wheels, with a 45 degree V rim. Each link's foot has a V groove that
   runs on the rim, so the tread can't slide off the wheels.
-- The frame, which holds the wheels apart. A V groove in each end holds
-  its wheel.
+- The frame, which holds the wheels apart. Each wheel turns on an axle: a
+  pin with 45 degree cones that sits in a matching hole through the wheel's
+  hub, so the wheel can't tip, lift or slide off it. A bar over the top of
+  the wheels joins both axles to the frame, and a V groove in each end of the
+  frame runs on its wheel's rim as well. (The first print had only the V
+  grooves, which wrap less than half way round a wheel: the wheels fell out.)
 
 All sizes in mm. Run:
 
@@ -37,6 +42,10 @@ p.add_argument("--gap", type=float, default=0.4, help="gap between parts, square
 p.add_argument("--bead", type=float, default=3.4, help="radius of each joint's bead")
 p.add_argument("--neck", type=float, default=2.4, help="width of the neck from a link to its bead")
 p.add_argument("--rim", type=float, default=4.0, help="depth of the wheels' V rims")
+p.add_argument("--axle", type=float, default=3.0, help="radius of each axle at its narrow ends")
+p.add_argument("--cone", type=float, default=2.5, help="how far each axle's cones stand out from its narrow ends")
+p.add_argument("--bar", type=float, default=2.4, help="thickness of the bar over the wheels")
+p.add_argument("--bar-gap", type=float, default=0.8, help="gap between the wheels' tops and the bar bridged over them")
 p.add_argument("--over", type=float, default=4.0, help="bend allowed beyond the bend round the wheels, degrees")
 a = p.parse_args()
 
@@ -156,13 +165,29 @@ for i in range(N):
     links.append(link.rotate((0, 0, ang)).translate((x0, y0, 0)))
 
 # ---- wheels and frame
+RA, CA = a.axle, a.cone
+TW = T - a.bar_gap                 # wheels stop this far up, under the bar
+if TW < T - Z0:
+    raise SystemExit("--bar-gap cuts into the wheels' V rims")
+if TW < 2 * CA + 1:
+    raise SystemExit("--cone is too big for the wheels' height")
+
+
+def axle_outline(grow):
+    """The axle as (radius, z): narrow at the bed and at the wheel's top, cones out to RA + CA between."""
+    r0 = RA + grow
+    return [(0, -1), (r0, -1), (r0, 0), (r0 + CA, CA), (r0 + CA, TW - CA), (r0, TW), (r0, T + 1), (0, T + 1)]
+
+
+HUB = RA + CA + S + 2.4            # the spoke holes start here, leaving the hub a solid wall
 spoke_holes = CrossSection()
 for s in range(5):
-    tri = xs_poly([(6.5, -2.2), (RB - 4.0, -0.42 * (RB - 4.0) + 0.3), (RB - 4.0, 0.42 * (RB - 4.0) - 0.3),
+    tri = xs_poly([(HUB, -2.2), (RB - 4.0, -0.42 * (RB - 4.0) + 0.3), (RB - 4.0, 0.42 * (RB - 4.0) - 0.3),
                    (6.5, 2.2)])
     spoke_holes += tri.rotate(s * 72 + 36)
-wheel = revolve([(0, 0), (RB, 0), (RB, Z0), (RB + VD, Z0 + VD), (RB, T - Z0), (RB, T), (0, T)])
+wheel = revolve([(0, 0), (RB, 0), (RB, Z0), (RB + VD, Z0 + VD), (RB, T - Z0), (RB, TW), (0, TW)])
 wheel -= Manifold.extrude(spoke_holes, T + 2).translate((0, 0, -1))
+wheel -= revolve(axle_outline(S))
 wheels = [wheel.translate((-D / 2, 0, 0)), wheel.rotate((0, 0, 36)).translate((D / 2, 0, 0))]
 
 YF = RP - H_IN - 0.6               # frame edge, clear of the feet on the straights
@@ -173,6 +198,13 @@ for cx in (-D / 2, D / 2):
     tip = CrossSection.circle(RB + S + VD + 2.0, SEG) - CrossSection.square((2 * RP, 2 * (YF - 2.0))).translate(
         (-RP, -(YF - 2.0)))
     frame -= Manifold.extrude(tip, T + 2).translate((cx, 0, -1))
+BAR_W = 2 * (RA + 2.0)
+bar = Manifold.extrude(CrossSection.square((D, BAR_W)).translate((-D / 2, -BAR_W / 2)), a.bar).translate((0, 0, T))
+for cx in (-D / 2, D / 2):
+    bar += Manifold.extrude(CrossSection.circle(BAR_W / 2, SEG), a.bar).translate((cx, 0, T))
+    axle = revolve(axle_outline(0)[2:6] + [(RA, T + 0.5), (0, T + 0.5), (0, 0)])
+    bar += axle.translate((cx, 0, 0))
+frame += bar
 assert len(frame.decompose()) == 1, "the frame falls apart"
 
 # ---- checks
@@ -187,16 +219,24 @@ for th in (LO - 6, HI + 6):
 for v in [(1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]:
     if not hit(link, next_pose(link, 0).translate(tuple(np.array(v, dtype=float)))):
         raise SystemExit(f"a link can move 1 mm along {v} from the next: the joint doesn't hold")
-# The wheels turn in the frame and can't come out of it up or down.
+# The wheels turn on their axles without touching the frame, and can't come
+# off: moving 1 mm any way or tipping 8 degrees either way runs into the axle,
+# without counting on the frame's V grooves.
 for w in wheels:
     for deg in range(6, 72, 6):
         c = w.bounding_box()
         cx = (c[0] + c[3]) / 2
         if hit(frame, w.translate((-cx, 0, 0)).rotate((0, 0, deg)).translate((cx, 0, 0))):
             raise SystemExit(f"a wheel touches the frame when turned {deg} deg")
-    for dz in (1, -1):
-        if not hit(frame, w.translate((0, 0, dz))):
-            raise SystemExit("a wheel can slide out of the frame")
+    c = w.bounding_box()
+    centre = np.array([(c[0] + c[3]) / 2, 0, T / 2])
+    for v in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]:
+        if not hit(bar, w.translate(v)):
+            raise SystemExit(f"a wheel can move 1 mm along {v}: its axle doesn't hold it")
+    TIP = 8                        # the axle's clearance lets a wheel wobble a few degrees, no more
+    for tilt in [(TIP, 0, 0), (-TIP, 0, 0), (0, TIP, 0), (0, -TIP, 0)]:
+        if not hit(bar, w.translate(tuple(-centre)).rotate(tilt).translate(tuple(centre))):
+            raise SystemExit(f"a wheel can tip {tilt} deg on its axle")
 # Every part clears every neighbour by nearly the full gap, as printed.
 pairs = [(frame, w) for w in wheels] + [(w, l) for w in wheels for l in links] + \
         [(frame, l) for l in links] + [(links[i], links[(i + 1) % N]) for i in range(N)]
