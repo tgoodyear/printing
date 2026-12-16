@@ -1,7 +1,7 @@
 {
   "materials": ["pla"],
   "parts": ["tread"],
-  "print_in_place": {"tread": 25},
+  "print_in_place": {"tread": 30},
   "process": {
     "brim_type": "no_brim",
     "wall_loops": "3"

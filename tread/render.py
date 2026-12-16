@@ -1,4 +1,4 @@
-"""Draw renders/tread.png: as printed, a close look at one end, a cut through one
+"""Draw renders/tread.png: as printed, the ratchet from above, a cut through one
 wheel's axle, and standing on its tread.
 
 Needs the repo's requirements.txt plus requirements-render.txt. Run from this folder:
@@ -18,10 +18,14 @@ args = p.parse_args()
 
 mesh = trimesh.load(args.stl)
 parts = sorted(mesh.split(only_watertight=False), key=lambda q: -q.volume)
-# The three biggest bodies are the frame and the wheels; the frame is the one in the middle.
-big = sorted(parts[:3], key=lambda q: abs(q.centroid[0]))
-frame, wheels, links = big[0], big[1:], parts[3:]
-colour = {id(frame): "#e8a25a"}
+# The four biggest bodies are the frame's two halves and the wheels; the halves
+# stand taller, with the bar on top.
+big = parts[:4]
+halves = [q for q in big if q.extents[2] > 11]
+wheels = [q for q in big if q.extents[2] <= 11]
+links = parts[4:]
+assert len(halves) == 2 and len(wheels) == 2
+colour = {id(halves[0]): "#e8a25a", id(halves[1]): "#d98b3a"}
 for w in wheels:
     colour[id(w)] = "#f5b971"
 for i, l in enumerate(links):
@@ -33,10 +37,11 @@ standing = [(q.copy().apply_transform(stand), colour[id(q)]) for q in parts]
 lo = min(q.bounds[0][2] for q, _ in standing)
 desk = pv.Plane(center=(0, 0, lo - 0.1), direction=(0, 0, 1), i_size=220, j_size=120)
 
+WX = max(w.centroid[0] for w in wheels)
 views = [("As printed", [(q, colour[id(q)]) for q in parts], [(-60, -150, 170), (0, 0, 5), (0, 0, 1)], 1.15, None),
-         ("One end: links on a wheel", [(q, colour[id(q)]) for q in parts], [(105, -95, 85), (48, 0, 5), (0, 0, 1)],
-          1.0, None),
-         ("Cut through a wheel's axle", None, [(26, -140, 6), (26, 0, 6), (0, 0, 1)], 1.0, None),
+         ("The ratchet between the wheels, from above", [(q, colour[id(q)]) for q in halves],
+          [(0, 0, 120), (0, 0, 5), (0, 1, 0)], 2.6, None),
+         ("Cut through a wheel's axle", None, [(WX - 10, -170, 6), (WX - 10, 0, 6), (0, 0, 1)], 1.0, None),
          ("Standing on its tread, ready to roll", standing, [(-90, -230, 60), (0, 0, lo + 30), (0, 0, 1)], 2.0, desk)]
 pl = pv.Plotter(shape=(2, 2), window_size=(2000, 1400), off_screen=True, border=False)
 for c, (title, ms, cam, zoom, extra) in enumerate(views):

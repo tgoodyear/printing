@@ -30,14 +30,14 @@ from pathlib import Path
 
 import numpy as np
 import trimesh
-from manifold3d import CrossSection, Manifold
+from manifold3d import CrossSection, JoinType, Manifold
 
 p = argparse.ArgumentParser()
 p.add_argument("--out-dir", default="out")
 p.add_argument("--height", type=float, default=10.0, help="height of every part, which is the tread's width")
 p.add_argument("--pitch", type=float, default=13.0, help="distance between joints")
 p.add_argument("--wrap", type=int, default=7, help="links round each wheel")
-p.add_argument("--straight", type=int, default=4, help="links along each straight")
+p.add_argument("--straight", type=int, default=6, help="links along each straight")
 p.add_argument("--gap", type=float, default=0.4, help="gap between parts, square to every face")
 p.add_argument("--bead", type=float, default=3.4, help="radius of each joint's bead")
 p.add_argument("--neck", type=float, default=2.4, help="width of the neck from a link to its bead")
@@ -46,6 +46,9 @@ p.add_argument("--axle", type=float, default=3.0, help="radius of each axle at i
 p.add_argument("--cone", type=float, default=2.5, help="how far each axle's cones stand out from its narrow ends")
 p.add_argument("--bar", type=float, default=2.4, help="thickness of the bar over the wheels")
 p.add_argument("--bar-gap", type=float, default=0.8, help="gap between the wheels' tops and the bar bridged over them")
+p.add_argument("--travel", type=float, default=9.0, help="how far the ratchet lets the wheels be pulled apart")
+p.add_argument("--click", type=float, default=1.6, help="spacing of the ratchet's teeth")
+p.add_argument("--tooth", type=float, default=1.6, help="depth of the ratchet's teeth")
 p.add_argument("--over", type=float, default=4.0, help="bend allowed beyond the bend round the wheels, degrees")
 a = p.parse_args()
 
@@ -192,20 +195,106 @@ wheels = [wheel.translate((-D / 2, 0, 0)), wheel.rotate((0, 0, 36)).translate((D
 
 YF = RP - H_IN - 0.6               # frame edge, clear of the feet on the straights
 frame = Manifold.extrude(CrossSection.square((D, 2 * YF)).translate((-D / 2, -YF)), T)
+R_TIP = RB + S + VD + 2.0
 for cx in (-D / 2, D / 2):
     frame -= revolve(rim_outline(RB, S)).translate((cx, 0, 0))
     # trim the thin points where the frame's edge meets each wheel
-    tip = CrossSection.circle(RB + S + VD + 2.0, SEG) - CrossSection.square((2 * RP, 2 * (YF - 2.0))).translate(
+    tip = CrossSection.circle(R_TIP, SEG) - CrossSection.square((2 * RP, 2 * (YF - 2.0))).translate(
         (-RP, -(YF - 2.0)))
     frame -= Manifold.extrude(tip, T + 2).translate((cx, 0, -1))
 BAR_W = 2 * (RA + 2.0)
-bar = Manifold.extrude(CrossSection.square((D, BAR_W)).translate((-D / 2, -BAR_W / 2)), a.bar).translate((0, 0, T))
+
+# ---- the tensioner: the frame is two halves on a ratchet slide.
+# Each joint can stretch by its gap, so the loop as printed is slack. Pull the
+# wheels apart after printing and the ratchet holds them there, with the tread tight.
+# The left half has a tongue that runs through a mouth in the right half, into a
+# pocket. The tongue has 45 degree top and bottom faces and the mouth matches
+# them, so the halves can only slide along x. On the end of the tongue is a head
+# with two springy arms, each with a tooth at its tip that sits between saw teeth
+# on the pocket's walls. Pulling the halves apart, the arms flex in and click
+# over the teeth; pushed together, a tooth's square face stops on a wall tooth's
+# square face.
+TR, TP, TH = a.travel, a.click, a.tooth
+TM = 5.0                           # length of the mouth
+HL = 11.0                          # length of the head
+ROOT = 2.5                         # the arms grow from the front of the head, this long
+B0 = 6.0                           # arms' outside faces, either side of the centre
+BT = 1.2                           # arms' thickness
+SP = 2.5                           # head's spine, either side of the centre
+YV = B0 + G + TH                   # pocket walls, between their teeth
+WALL = 2.5
+TW2, TC = 3.0, 2.5                 # tongue: half-width at mid-height, and its 45 degree top and bottom
+LAND = 2.5                         # each half of the bar sits on at least this much of its frame half
+lim = D / 2 - np.sqrt(R_TIP ** 2 - (BAR_W / 2) ** 2)   # the frame's inside edge at the bar's sides
+XL = -lim + LAND                   # the left half ends here
+XP = XL + G + TM                   # the pocket starts here
+HX0 = XP + TR + G                  # the head's front, as printed
+HX1 = HX0 + HL
+XE = HX1 + G                       # the pocket ends here
+if XE + LAND > lim:
+    raise SystemExit("the ratchet doesn't fit between the wheels: raise --straight or lower --travel")
+if B0 - BT - SP < TH - G + 0.8:
+    raise SystemExit("the ratchet's arms have no room to flex in")
+
+
+def tongue_yz(grow):
+    """The tongue's outline as (y, z), grown by grow sideways."""
+    lo, hi = TW2 - TC + grow, TW2 + grow
+    return [(-lo, -1 if grow else 0), (lo, -1 if grow else 0), (lo, 0), (hi, TC), (hi, T - TC), (lo, T),
+            (lo, T + 1 if grow else T), (-lo, T + 1 if grow else T), (-lo, T), (-hi, T - TC), (-hi, TC), (-lo, 0)]
+
+
+def run_x(pts_yz, x0, x1):
+    """A (y, z) outline run along x from x0 to x1."""
+    return prism_x(pts_yz, x1 - x0).translate(((x0 + x1) / 2, 0, 0))
+
+
+def rect(x0, x1, y0, y1):
+    return CrossSection.square((x1 - x0, y1 - y0)).translate((x0, y0))
+
+
+def wall_teeth(side):
+    """One pocket wall and its saw teeth, as a plan outline. side is +1 or -1."""
+    x0 = XE
+    out = rect(XP - 2, XE + 2, YV, YV + WALL + 2)
+    while x0 > XP - TP:
+        out += xs_poly([(x0, YV), (x0, YV - TH), (x0 + TP, YV)])
+        x0 -= TP
+    if side < 0:
+        out = out.mirror((0, 1))
+    return out
+
+
+walls = [wall_teeth(1), wall_teeth(-1)]
+head = rect(HX0, HX0 + ROOT, -B0, B0) + rect(HX0, HX1, -SP, SP)
+for side, w in ((1, walls[0]), (-1, walls[1])):
+    arm = rect(HX0, HX1, B0 - BT, B0)
+    step = XE                      # the wall tooth's square face this arm's tooth sits against
+    tooth = rect(step - TP, HX1, B0 - 0.1, YV) - (w if side > 0 else w.mirror((0, 1))).offset(G, JoinType.Miter)
+    tooth = tooth.mirror((0, 1)) if side < 0 else tooth
+    arm = arm + tooth if side > 0 else arm.mirror((0, 1)) + tooth
+    head += arm
+head = Manifold.extrude(head, T)
+pocket = Manifold.extrude(rect(XP, XE, -YV, YV) - walls[0] - walls[1], T + 2).translate((0, 0, -1))
+
+left_half = frame ^ Manifold.extrude(rect(-D, XL, -D, D), T + 2).translate((0, 0, -1))
+right_half = frame ^ Manifold.extrude(rect(XL + G, D, -D, D), T + 2).translate((0, 0, -1))
+left_half += run_x(tongue_yz(0), XL - 1, HX0 + 0.5) + head
+right_half -= run_x(tongue_yz(S), XL, XP + 1) + pocket
+
 axle = revolve(axle_outline(0)[2:6] + [(RA, T + 0.5), (0, T + 0.5), (0, 0)])
-for cx in (-D / 2, D / 2):
+for half, x0, x1, cx in ((0, -D / 2, XL, -D / 2), (1, XE + 0.5, D / 2, D / 2)):
+    bar = Manifold.extrude(rect(x0, x1, -BAR_W / 2, BAR_W / 2), a.bar).translate((0, 0, T))
     bar += Manifold.extrude(CrossSection.circle(BAR_W / 2, SEG), a.bar).translate((cx, 0, T))
     bar += axle.translate((cx, 0, 0))
-frame += bar
-assert len(frame.decompose()) == 1, "the frame falls apart"
+    if half == 0:
+        left_half += bar
+    else:
+        right_half += bar
+halves = [left_half, right_half]
+for h in halves:
+    assert len(h.decompose()) == 1, "a frame half falls apart"
+frame = left_half + right_half
 
 # ---- checks
 # A joint bends freely over its range, stops just past each end, and holds:
@@ -219,6 +308,35 @@ for th in (LO - 6, HI + 6):
 for v in [(1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]:
     if not hit(link, next_pose(link, 0).translate(tuple(np.array(v, dtype=float)))):
         raise SystemExit(f"a link can move 1 mm along {v} from the next: the joint doesn't hold")
+# The halves slide apart the full travel and no further; they can't be pushed
+# together, lifted apart, or moved sideways.
+def arms_off(m, sides=(1, -1)):
+    """The left half without its ratchet arms' teeth on the given sides, so it can slide."""
+    for side in sides:
+        cut = rect(HX0 + ROOT, HX1 + 1, SP + 0.3, YV + 1)
+        m -= Manifold.extrude(cut if side > 0 else cut.mirror((0, 1)), T + 2).translate((0, 0, -1))
+    return m
+
+
+free = arms_off(left_half)
+if hit(right_half, free.translate((-TR + 0.1, 0, 0))):
+    raise SystemExit("the halves can't slide apart the full travel")
+if not hit(right_half, free.translate((-TR - G - 0.5, 0, 0))):
+    raise SystemExit("the halves slide apart past the travel: the head doesn't stop on the mouth")
+for v in [(0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]:
+    if not hit(right_half, free.translate(v)):
+        raise SystemExit(f"the halves can move 1 mm apart along {v}")
+# At every click each arm's tooth sits clear in a notch, and pushing the
+# halves back together runs its square face into the wall tooth's.
+for side in (1, -1):
+    one = arms_off(left_half, (-side,))
+    dx = 0.0
+    while dx < TR:
+        if hit(right_half, one.translate((-dx, 0, 0))):
+            raise SystemExit(f"a ratchet tooth doesn't sit clear {dx:.1f} mm out")
+        if not hit(right_half, one.translate((-dx + G + 0.3, 0, 0))):
+            raise SystemExit(f"the ratchet doesn't hold {dx:.1f} mm out")
+        dx += TP
 # The wheels turn on their axles without touching the frame, and can't come
 # off: moving 1 mm any way or tipping 8 degrees either way runs into the axle,
 # without counting on the frame's V grooves or the bar over it.
@@ -239,7 +357,7 @@ for w in wheels:
         if not hit(own, w.translate(tuple(-centre)).rotate(tilt).translate(tuple(centre))):
             raise SystemExit(f"a wheel can tip {tilt} deg on its axle")
 # Every part clears every neighbour by nearly the full gap, as printed.
-pairs = [(frame, w) for w in wheels] + [(w, l) for w in wheels for l in links] + \
+pairs = [(left_half, right_half)] + [(frame, w) for w in wheels] + [(w, l) for w in wheels for l in links] + \
         [(frame, l) for l in links] + [(links[i], links[(i + 1) % N]) for i in range(N)]
 gap = min(m1.min_gap(m2, 2 * G) for m1, m2 in pairs)
 if gap < 0.9 * G:
@@ -253,7 +371,7 @@ for dz in (1, -1):
 if __name__ == "__main__":
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    parts = [frame] + wheels + links
+    parts = halves + wheels + links
     whole = Manifold()
     for q in parts:
         whole += q
@@ -265,4 +383,4 @@ if __name__ == "__main__":
     t.export(out / "tread.stl")
     print(f"tread.stl  {len(parts)} separate bodies ({N} links), {np.round(t.extents, 1)} mm, {t.volume / 1000:.1f} cm3")
     print(f"closest parts {gap:.2f} mm apart; pitch radius {RP:.1f}, wheels {2 * (RB + VD):.1f} across, bend {BEND:.1f} deg round the wheels, "
-          f"joints bend {LO:.0f} to {HI:.1f} deg")
+          f"joints bend {LO:.0f} to {HI:.1f} deg; the ratchet pulls the wheels {TR:.0f} mm further apart, {TP:.1f} mm a click")
