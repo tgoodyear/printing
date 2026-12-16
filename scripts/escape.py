@@ -3,7 +3,7 @@
     python scripts/escape.py --project tread
     python scripts/escape.py --stl some.stl --need 1.0
 
-For each part in the plate's STL, and each neighbour within 1 mm of it,
+For each part in the plate's STL, and each neighbour within 3 mm of it,
 a motion planner (OMPL's RRT-Connect) holds the neighbour still and searches
 every combination of sliding and turning the part for a path that takes it
 right away. Plastic bends, so the path may push into the neighbour a little:
@@ -162,6 +162,20 @@ class Part:
             lo_, hi_ = tuple(lo_), tuple(hi_)
             sq = np.sum((feat[(slice(None),) + lo_] - feat[(slice(None),) + hi_]).astype(np.int64) ** 2, axis=0)
             jump = (sq > 4) & (sq > np.maximum(dist[lo_], dist[hi_]) ** 2) & occ[lo_] & occ[hi_]
+            # Only across a wall: the two voxels must look out through opposite
+            # faces (directions to their nearest surfaces more than about 107 degrees
+            # apart), not through two faces meeting at a corner of a thick block.
+            dot = np.zeros(jump.shape)
+            na = np.zeros(jump.shape)
+            nb = np.zeros(jump.shape)
+            for k in range(3):
+                pos = np.arange(occ.shape[k]).reshape([-1 if j == k else 1 for j in range(3)])
+                va = feat[k][lo_] - pos[lo_ if k == ax else tuple(slice(None) for _ in range(3))]
+                vb = feat[k][hi_] - pos[hi_ if k == ax else tuple(slice(None) for _ in range(3))]
+                dot += va * vb
+                na += va * va
+                nb += vb * vb
+            jump &= dot < -0.3 * np.sqrt(na * nb)
             self.core[lo_] |= jump
             self.core[hi_] |= jump
         del feat, dist
@@ -220,21 +234,25 @@ def escapes(part, other, flex, budget):
                 if np.linalg.norm(d) > 1e-6:      # zero when the centres differ only along z
                     own.append(d / np.linalg.norm(d))
     def run(start, d):
-        """How far the part can go from start along d before it hits; reach if it gets away."""
-        for k in np.arange(H / 2, reach + H, H / 2):
+        """How far the part can go from start along d before it hits; inf if it gets away.
+
+        Away means the two bounding spheres no longer meet, counted from this
+        run's own start, so a second move from a displaced point is held to it too."""
+        far = np.linalg.norm(other.centre - start) + part.radius + other.radius + 2.0
+        for k in np.arange(H / 2, far + H, H / 2):
             if not clear(eye, start + d * k):
                 return k - H / 2
-        return reach
+        return np.inf
 
     legs = [np.array(v, float) for v in ((0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0))]
     for d in own + STRAIGHT:
         far = run(c, d)
-        if far >= reach:
+        if far == np.inf:
             return True
         # Two moves: stop every 2 mm along the way and try leaving along an axis,
         # as a planet does that slides into the middle of its ring and lifts out.
         for k in np.arange(2.0, far + 1e-9, 2.0):
-            if any(run(c + d * k, leg) >= reach for leg in legs):
+            if any(run(c + d * k, leg) == np.inf for leg in legs):
                 return True
 
     space = ob.SE3StateSpace()
@@ -273,12 +291,17 @@ def escapes(part, other, flex, budget):
 
 def check(stl):
     whole = load(stl)
-    meshes = sorted(whole.split(only_watertight=False), key=lambda m: -m.volume)
+    # Split with manifold3d, which keeps a hollow part (a shell round a sealed
+    # cavity) as one body; trimesh would make its cavity a body of its own.
+    bodies = Manifold(Mesh(vert_properties=np.asarray(whole.vertices, np.float32),
+                           tri_verts=np.asarray(whole.faces, np.uint32))).decompose()
+    meshes = sorted((trimesh.Trimesh(b.to_mesh().vert_properties[:, :3], b.to_mesh().tri_verts) for b in bodies),
+                    key=lambda m: -m.volume)
     if len(meshes) < 2:
         print(f"{stl}: one body, nothing to check")
         return True
     parts = [Part(m, f"body {i}") for i, m in enumerate(meshes)]
-    near = [[j for j in range(len(parts)) if j != i and parts[i].man.min_gap(parts[j].man, 1.0) < 1.0]
+    near = [[j for j in range(len(parts)) if j != i and parts[i].man.min_gap(parts[j].man, 3.0) < 3.0]
             for i in range(len(parts))]
     ok = True
     print(f"{stl}{' at ' + a.rev if a.rev else ''}: {len(parts)} bodies")
