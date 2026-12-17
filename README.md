@@ -44,6 +44,7 @@ Models are built in Python with [manifold3d](https://github.com/elalish/manifold
 
 `scripts/slice.py --project <project>` puts every part of the project on one plate and slices it once per material listed in `slice.json`. It writes `<project>/sliced/<project>-<material>.gcode.3mf`.
 - **One plate, shared settings:** the parts print together with one set of settings, so `slice.json` should hold settings that suit the most demanding part. Bambu Studio's command line can't slice a project it has reloaded, which rules out per-part settings on a shared plate.
+- **Two-nozzle plates:** keep the prime tower on. When a plate uses both nozzles, the idle nozzle stays hot, only 5 °C below printing temperature by default, and oozes while the other prints. The tower catches that ooze. A spool jar's sleeve printed without it (to save about two hours) came out with nicks and stray hairs in a vertical line where each layer restarted. For a part whose surface shows, print each colour as its own plate, so one nozzle prints it from start to finish.
 - **Profiles:** it uses Bambu Studio's own system presets for the X2D: the 0.4 mm nozzle, 0.20 mm Standard, Bambu PLA Pure or PETG HF, and the Textured PEI plate. The overrides from `slice.json` are applied on top.
 - **Requirement:** Bambu Studio must be installed in `/Applications`. Use `--studio` to point at it elsewhere.
 
