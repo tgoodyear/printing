@@ -184,13 +184,14 @@ if stale():
 
 fils, md5 = sliced_filaments(plate)
 print("plate sliced for: " + ", ".join(f"filament {i} {kind} on the {side} nozzle" for i, side, kind in fils))
-if len(fils) > 1 and not a.slots:
-    sys.exit(f"the plate uses {len(fils)} filaments; pass --slots with one source each, e.g. 3,ext")
-if a.slots and (a.slot is not None or a.external):
-    sys.exit("--slots replaces --slot and --external")
 sources = a.slots.split(",") if a.slots else ["ext" if a.external else a.slot]
-if len(sources) != len(fils):
-    sys.exit(f"--slots names {len(sources)} sources for {len(fils)} filaments")
+if not a.no_start:  # an upload alone picks no sources
+    if len(fils) > 1 and not a.slots:
+        sys.exit(f"the plate uses {len(fils)} filaments; pass --slots with one source each, e.g. 3,ext")
+    if a.slots and (a.slot is not None or a.external):
+        sys.exit("--slots replaces --slot and --external")
+    if len(sources) != len(fils):
+        sys.exit(f"--slots names {len(sources)} sources for {len(fils)} filaments")
 
 
 def choose_one(loaded, side, kind, source, pin=None):
@@ -225,10 +226,18 @@ def choose_one(loaded, side, kind, source, pin=None):
 
 
 def choose(loaded, want=None):
-    """Mapping lists for the start command; want pins the AMS slots picked earlier."""
-    picks = [choose_one(loaded, side, kind, src, want[n] if want and src is None else None)
-             for n, ((_, side, kind), src) in enumerate(zip(fils, sources))]
-    return [m for m, _, _ in picks], [m2 for _, m2, _ in picks], "; ".join(w for _, _, w in picks)
+    """Mapping lists for the start command; want pins the AMS slots picked earlier.
+
+    Both lists are indexed by filament id - 1, as Bambu Studio sends them, so a
+    plate that skips a filament id keeps an unused entry in its place.
+    """
+    size = max(i for i, _, _ in fils)
+    mapping, mapping2, where = [-1] * size, [{"ams_id": 255, "slot_id": 255}] * size, []
+    for (i, side, kind), src in zip(fils, sources):
+        pin = want[i - 1] if want and src is None else None
+        mapping[i - 1], mapping2[i - 1], w = choose_one(loaded, side, kind, src, pin)
+        where.append(w)
+    return mapping, mapping2, "; ".join(where)
 
 
 # An upload alone needs no tray.
