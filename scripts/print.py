@@ -193,34 +193,40 @@ if len(sources) != len(fils):
     sys.exit(f"--slots names {len(sources)} sources for {len(fils)} filaments")
 
 
-def choose_one(loaded, side, kind, source):
+def choose_one(loaded, side, kind, source, pin=None):
     """(ams_mapping entry, ams_mapping2 entry, description) for one filament.
 
     source is "ext", an AMS slot number, or None to take the first tray on the
-    nozzle's side holding the material.
+    nozzle's side holding the material. pin is the slot picked earlier for a None
+    source: it must still hold the material (the trays are read again just before
+    the start command).
     """
     if source == "ext":
         # -1 in ams_mapping, as for a single external spool; ams_mapping2 names the spool.
         return -1, {"ams_id": EXTERNAL[side], "slot_id": 0}, f"external spool ({side})"
     usable = [t for t in loaded if t[6] == side]
-    if source is not None:
-        pick = [t for t in usable if t[0] == int(source)]
+    slot = source if source is not None else pin
+    if slot is not None:
+        usable = [t for t in usable if t[0] == int(slot)]
+        if not usable:
+            pr.close()
+            sys.exit(f"AMS slot {slot} is empty or doesn't feed the {side} nozzle")
+    pick = usable
+    if source is None:
+        want = (kind or a.material).upper()
+        pick = [t for t in usable if t[3].upper() == want]
         if not pick:
             pr.close()
-            sys.exit(f"AMS slot {source} is empty or doesn't feed the {side} nozzle")
-    else:
-        pick = [t for t in usable if t[3].upper() == (kind or a.material).upper()]
-        if not pick:
-            pr.close()
-            sys.exit(f"no AMS tray feeding the {side} nozzle holds {(kind or a.material).upper()}; "
-                     "load one, pass --slot or --slots, or use --external")
+            sys.exit(f"no AMS tray feeding the {side} nozzle holds {want}"
+                     + (f" (slot {pin} changed)" if pin is not None else
+                        "; load one, pass --slot or --slots, or use --external"))
     slot, uid, tid = pick[0][:3]
     return slot, {"ams_id": uid, "slot_id": tid}, f"AMS {uid} tray {tid} ({side})"
 
 
 def choose(loaded, want=None):
     """Mapping lists for the start command; want pins the AMS slots picked earlier."""
-    picks = [choose_one(loaded, side, kind, (want[n] if want else src) if src != "ext" else "ext")
+    picks = [choose_one(loaded, side, kind, src, want[n] if want and src is None else None)
              for n, ((_, side, kind), src) in enumerate(zip(fils, sources))]
     return [m for m, _, _ in picks], [m2 for _, m2, _ in picks], "; ".join(w for _, _, w in picks)
 
