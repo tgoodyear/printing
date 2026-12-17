@@ -35,6 +35,8 @@ p.add_argument("--material", default="pla", help="which sliced plate to print, a
 add_printer_args(p)
 p.add_argument("--slot", type=int, help="AMS slot to print from (unit * 4 + tray); default: the first loaded with the material on the sliced nozzle's side")
 p.add_argument("--external", action="store_true", help="print from the external spool on the sliced nozzle's side instead of the AMS")
+p.add_argument("--slots", help="for a plate using several filaments: one source per filament, in order, "
+               "each an AMS slot number or 'ext' for the external spool on that filament's nozzle, e.g. 3,ext")
 p.add_argument("--remote-dir", default="", help="folder on the printer's storage to upload into, e.g. cache")
 p.add_argument("--status", action="store_true", help="show the printer's state and AMS trays, then stop")
 p.add_argument("--no-start", action="store_true", help="upload the plate but don't start it")
@@ -86,15 +88,18 @@ def trays(state):
     return out
 
 
-def sliced_side(path):
-    """Which nozzle the plate's first filament was sliced for, and the plate G-code's MD5."""
+def sliced_filaments(path):
+    """[(filament id, nozzle side, type)] for each filament the plate uses, and its G-code MD5."""
     with zipfile.ZipFile(path) as z:
         info = z.read("Metadata/slice_info.config").decode()
         md5 = z.read("Metadata/plate_1.gcode.md5").decode().strip().upper()
-    groups = {int(g) for g in re.findall(r'<filament [^>]*group_id="(\d+)"', info)}
-    if len(groups) != 1:
-        sys.exit(f"the plate uses filaments on both nozzles ({sorted(groups)}); this script sends one")
-    return SIDE_OF_GROUP[groups.pop()], md5
+    fils = []
+    for tag in re.findall(r"<filament [^>]*>", info):
+        f = dict(re.findall(r'(\w+)="([^"]*)"', tag))
+        fils.append((int(f["id"]), SIDE_OF_GROUP[int(f["group_id"])], f.get("type", "")))
+    if not fils:
+        sys.exit(f"{path.name} lists no filaments in its slice info")
+    return sorted(fils), md5
 
 
 def upload(path, name):
@@ -177,33 +182,62 @@ if stale():
     print(f"slicing {slug}: plate missing or older than its parts")
     subprocess.run([sys.executable, str(root / "scripts/slice.py"), "--project", slug], check=True)
 
-side, md5 = sliced_side(plate)
-print(f"plate sliced for the {side} nozzle")
+fils, md5 = sliced_filaments(plate)
+print("plate sliced for: " + ", ".join(f"filament {i} {kind} on the {side} nozzle" for i, side, kind in fils))
+sources = a.slots.split(",") if a.slots else ["ext" if a.external else a.slot]
+if not a.no_start:  # an upload alone picks no sources
+    if len(fils) > 1 and not a.slots:
+        sys.exit(f"the plate uses {len(fils)} filaments; pass --slots with one source each, e.g. 3,ext")
+    if a.slots and (a.slot is not None or a.external):
+        sys.exit("--slots replaces --slot and --external")
+    if len(sources) != len(fils):
+        sys.exit(f"--slots names {len(sources)} sources for {len(fils)} filaments")
+
+
+def choose_one(loaded, side, kind, source, pin=None):
+    """(ams_mapping entry, ams_mapping2 entry, description) for one filament.
+
+    source is "ext", an AMS slot number, or None to take the first tray on the
+    nozzle's side holding the material. pin is the slot picked earlier for a None
+    source: it must still hold the material (the trays are read again just before
+    the start command).
+    """
+    if source == "ext":
+        # -1 in ams_mapping, as for a single external spool; ams_mapping2 names the spool.
+        return -1, {"ams_id": EXTERNAL[side], "slot_id": 0}, f"external spool ({side})"
+    usable = [t for t in loaded if t[6] == side]
+    slot = source if source is not None else pin
+    if slot is not None:
+        usable = [t for t in usable if t[0] == int(slot)]
+        if not usable:
+            pr.close()
+            sys.exit(f"AMS slot {slot} is empty or doesn't feed the {side} nozzle")
+    pick = usable
+    if source is None:
+        want = (kind or a.material).upper()
+        pick = [t for t in usable if t[3].upper() == want]
+        if not pick:
+            pr.close()
+            sys.exit(f"no AMS tray feeding the {side} nozzle holds {want}"
+                     + (f" (slot {pin} changed)" if pin is not None else
+                        "; load one, pass --slot or --slots, or use --external"))
+    slot, uid, tid = pick[0][:3]
+    return slot, {"ams_id": uid, "slot_id": tid}, f"AMS {uid} tray {tid} ({side})"
 
 
 def choose(loaded, want=None):
-    """(ams_mapping, ams_mapping2, description) for the tray to print from.
+    """Mapping lists for the start command; want pins the AMS slots picked earlier.
 
-    With want, the slot picked earlier must still hold the same material on the same
-    nozzle (the trays are read again just before the start command).
+    Both lists are indexed by filament id - 1, as Bambu Studio sends them, so a
+    plate that skips a filament id keeps an unused entry in its place.
     """
-    if a.external:
-        return -1, {"ams_id": EXTERNAL[side], "slot_id": 0}, f"external spool ({side})"
-    usable = [t for t in loaded if t[6] == side]
-    slot = a.slot if a.slot is not None else want
-    if slot is not None:
-        pick = [t for t in usable if t[0] == slot]
-        if not pick:
-            pr.close()
-            sys.exit(f"AMS slot {slot} is empty or doesn't feed the {side} nozzle")
-    if a.slot is None:
-        pick = [t for t in (pick if slot is not None else usable) if t[3].upper() == a.material.upper()]
-        if not pick:
-            pr.close()
-            sys.exit(f"no AMS tray feeding the {side} nozzle holds {a.material.upper()}"
-                     + (f" (slot {slot} changed)" if slot is not None else "; load one, pass --slot, or use --external"))
-    slot, uid, tid = pick[0][:3]
-    return slot, {"ams_id": uid, "slot_id": tid}, f"AMS {uid} tray {tid}"
+    size = max(i for i, _, _ in fils)
+    mapping, mapping2, where = [-1] * size, [{"ams_id": 255, "slot_id": 255}] * size, []
+    for (i, side, kind), src in zip(fils, sources):
+        pin = want[i - 1] if want and src is None else None
+        mapping[i - 1], mapping2[i - 1], w = choose_one(loaded, side, kind, src, pin)
+        where.append(w)
+    return mapping, mapping2, "; ".join(where)
 
 
 # An upload alone needs no tray.
@@ -231,7 +265,7 @@ before = check_idle()
 # A stopped job leaves its error code (such as 50348044, "cancelled") in the report
 # until the next job starts, so only a code that wasn't there before counts.
 old_error = before.get("print_error")
-mapping, mapping2, where = choose(trays(before), want=None if a.external else mapping)
+mapping, mapping2, where = choose(trays(before), want=mapping)
 level = not a.no_bed_leveling
 # Field set as the Bambu network plugin sends it (per ClusterM/open-bamboo-networking,
 # print_job.cpp). A reused sequence_id has been reported to make the printer refuse the job.
@@ -253,9 +287,9 @@ pr.publish({"print": {
     "layer_inspect": True,
     "nozzle_offset_cali": 2,
     "cfg": "0",
-    "use_ams": not a.external,
-    "ams_mapping": [mapping],
-    "ams_mapping2": [mapping2],
+    "use_ams": not all(src == "ext" for src in sources),
+    "ams_mapping": mapping,
+    "ams_mapping2": mapping2,
     "profile_id": "0", "project_id": "0", "subtask_id": "0", "task_id": "0",
 }})
 print(f"start sent: {where}; waiting for the printer to take it")
