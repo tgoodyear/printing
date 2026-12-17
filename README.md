@@ -8,7 +8,7 @@
 |---|---|
 | [`brass-stand-roller/`](brass-stand-roller/) | Spring-loaded toilet paper roller for a vintage brass stand, fitted from a phone LiDAR scan |
 | [`gyro-rings/`](gyro-rings/) | Print-in-place gyroscope fidget: nested rings on cone pivots |
-| [`tread/`](tread/) | Print-in-place tread fidget: a loop of links on two wheels, to roll like a tank track |
+| [`tread/`](tread/) | Print-in-place tread fidget, shelved: the tread came off in every print, and a 3D model shows why (see its README) |
 | [`planetary-fidget/`](planetary-fidget/) | Print-in-place planetary gear fidget with herringbone teeth (both prints failed; see gyro-rings instead) |
 
 ## Layout
