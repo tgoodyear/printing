@@ -43,11 +43,20 @@ p.add_argument("--pin-d", type=float, default=7.5, help="pin diameter")
 p.add_argument("--pin-chamfer", type=float, default=1.0, help="45 degree lead-in chamfer at the pin tip")
 p.add_argument("--travel", type=float, default=20.0, help="plunger stroke; with one pin in its hole, the other must clear its arm")
 p.add_argument("--preload", type=float, default=5.0, help="how much shorter than relaxed the roller sits when fitted")
-p.add_argument("--spring-pitch", type=float, default=3.0, help="target spacing of the spring's beams")
-p.add_argument("--spring-squeeze", type=float, default=4.0, help="how much longer the spring is than its room when relaxed")
+p.add_argument("--spring-profile", choices=("v4", "petg-30"), default="v4",
+               help="stock v4 or experimental higher-preload PETG spring")
+p.add_argument("--spring-pitch", type=float, help="target beam spacing, overrides the spring profile")
+p.add_argument("--spring-squeeze", type=float, help="extra free spring length, overrides the spring profile")
 p.add_argument("--fit", type=float, default=0.4, help="radial play between sliding parts")
 p.add_argument("--thread-fit", type=float, default=0.4, help="radial play in the cap's thread")
 a = p.parse_args()
+
+# Only the active bends change width. Keep the end pads and their cone seats fixed.
+pitch, squeeze, FLEX_W = (3.3, 6.0, 12.8) if a.spring_profile == "petg-30" else (3.0, 4.0, 13.0)
+if a.spring_pitch is None:
+    a.spring_pitch = pitch
+if a.spring_squeeze is None:
+    a.spring_squeeze = squeeze
 
 SEG = 128
 OD = 30.0                       # body; roll cores are about 42 mm inside
@@ -163,7 +172,7 @@ def spring(free_len):
     n = max(4, round((free_len - 2 * PAD + BEAM) / a.spring_pitch))  # gaps
     pitch = (free_len - 2 * PAD + BEAM) / n
     r_out = pitch / 2 + BEAM / 2
-    half = SPRING_W / 2 - r_out          # beam centreline half-length
+    half = FLEX_W / 2 - r_out          # beam centreline half-length
     shape = rect(0, -SPRING_W / 2, PAD, SPRING_W / 2) + rect(free_len - PAD, -SPRING_W / 2, free_len, SPRING_W / 2)
     xs = [PAD - BEAM / 2 + i * pitch for i in range(n + 1)]
     for x in xs:
