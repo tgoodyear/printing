@@ -2,6 +2,17 @@
 
 A print-in-place tread fidget: a loop of 28 links runs round a solid core, like a tank track with no wheels. Stand it on edge and roll it along the desk or your palm, or hold the core and push the tread round with your thumb. It all prints in one go, flat, with no supports.
 
+## Status: shelved
+
+Three prints failed, all the same way: the tread came off. Version 4, described below, was never printed. Its 3D model shows the tread peeling off the core when it is set 0.5 mm short of tight. At 0.25 mm short the search found no way off, but that result is suspect: at 1.0 mm short the same search stalled after 4 links, which a looser loop should never do.
+
+The root cause is slack. Every joint has a printed gap, and across 28 joints that adds up to about 15 mm. A tread that only sits on a ridge stays on while all of that slack is pulled out, and no hand-set tensioner gets it to within a quarter of a millimetre. Wheels, a ratchet and a cam were all ways of pulling the slack out. A next attempt should trap the feet instead: each foot running in a slot round the core with 45° lips over it, the way each bead is trapped in its ring, so a slack tread can rattle but not lift out. That idea hasn't been modelled.
+
+What's worth keeping:
+- `hold.py`, a 3D model of a loop of links on a ridge that searches for a way off. It reproduces version 3's failure. Its "holds" verdicts are only as good as the search: run it at several spreads, and trust a hold only if looser spreads peel off steadily more links.
+- The ratchet checks in `build.py`: teeth printed already seated in their notches, flat tips at least 0.8 mm wide, and a bite check after shrinking the teeth the way the printer does.
+- The overhang check in `build.py`, which fails any downward face flatter than 45°.
+
 ![The tread as printed, the core from above, a cut along the core's middle, and standing on its tread](renders/tread.png)
 
 ## Parts
@@ -67,7 +78,7 @@ Every face that points down is 45° or steeper, so nothing hangs in the air.
 3. 1.5 mm short of tight, all 10 still peel off. The search still finds escapes this close to tight.
 4. 0.25 mm short of tight, nothing past the straights peels off either end, and every link round the ends stays at least 1.29 mm onto the ridge. The check needs 0.5 mm.
 
-A result of "holds" means the search found no way off. It does not prove there is none.
+A result of "holds" means the search found no way off. It does not prove there is none. Run with `--short 0.5 --control 1.0`, the same build fails: 0.5 mm short, all 10 links peel off both ends, while 1.0 mm short the search stops after 4. The search stalls sometimes, so the 0.25 mm hold can't be trusted.
 
 ## Changing it
 

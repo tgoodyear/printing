@@ -2,6 +2,7 @@
   "materials": ["pla"],
   "parts": ["tread"],
   "print_in_place": {"tread": 32},
+  "retired": "Shelved after three prints: the tread came off its wheels, and the 3D model (hold.py) shows a slack-jointed tread only stays on a ridge within about 0.25 mm of dead tight. Version 4 was never printed.",
   "process": {
     "brim_type": "no_brim",
     "wall_loops": "3"
