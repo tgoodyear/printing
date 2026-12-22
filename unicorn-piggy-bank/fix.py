@@ -37,7 +37,7 @@ Writes <out-dir>/bank.stl, lid.stl and bank-support-blocker.stl, placed on the b
 printed. --plot-dir writes lid-section.png, a cut through the seated cap before and after, and
 rounded.png, the lashes and base before and after (needs requirements-render.txt).
 
-It needs a few GB of memory and about 10 minutes on 24 cores, most of it the screw-in check.
+It needs a few GB of memory and about 13 minutes on 24 cores, most of it the screw-in check.
 
     python unicorn-piggy-bank/fix.py --source ~/Downloads/unicorn.3mf
 """

@@ -51,7 +51,7 @@ python unicorn-piggy-bank/fix.py --source ~/Downloads/unicorn.3mf --plot-dir uni
 python scripts/slice.py --project unicorn-piggy-bank
 ```
 
-`fix.py` needs a few GB of memory and took about 10 minutes on 24 cores, mostly the screw-in check. `--clearance`, `--recess`, `--base-radius`, `--base-height` and `--lash-radius` change the amounts above; a radius of 0 skips that rounding. `--plot-dir` needs `requirements-render.txt`, and the rounding needs scikit-image and libigl (both in `requirements.txt`).
+`fix.py` needs a few GB of memory and took about 13 minutes on 24 cores, mostly the screw-in check. `--clearance`, `--recess`, `--base-radius`, `--base-height` and `--lash-radius` change the amounts above; a radius of 0 skips that rounding. `--plot-dir` needs `requirements-render.txt`, and the rounding needs scikit-image and libigl (both in `requirements.txt`).
 
 Slicing puts the bank and cap on one plate in Bambu PLA Silk+: about 8 h 13 min and 243 g with supports.
 
