@@ -8,3 +8,6 @@ __pycache__/
 *.gcode.3mf
 # Bambu Studio CLI output; sliced files are rebuilt by scripts/slice.py.
 */sliced/
+# Parts made from downloaded models whose licence doesn't allow sharing them; each such
+# project's README says how to rebuild them from your own download.
+unicorn-piggy-bank/out/

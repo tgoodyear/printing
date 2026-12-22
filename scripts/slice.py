@@ -40,6 +40,7 @@ a = p.parse_args()
 FILAMENTS = {
     "pla": "Bambu PLA Pure @BBL X2D 0.4 nozzle",
     "petg": "Bambu PETG HF @BBL X2D 0.4 nozzle",
+    "silk": "Bambu PLA Silk+ @BBL X2D 0.4 nozzle",
 }
 
 studio = Path(a.studio).resolve()

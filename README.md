@@ -10,6 +10,7 @@
 | [`gyro-rings/`](gyro-rings/) | Print-in-place gyroscope fidget: nested rings on cone pivots |
 | [`tread/`](tread/) | Print-in-place tread fidget, shelved: the tread came off in every print, and a 3D model shows why (see its README) |
 | [`planetary-fidget/`](planetary-fidget/) | Print-in-place planetary gear fidget with herringbone teeth (both prints failed; see gyro-rings instead) |
+| [`unicorn-piggy-bank/`](unicorn-piggy-bank/) | A fix for the bottom cap of a MakerWorld unicorn piggy bank, which binds and stops short; made from your own download |
 
 ## Layout
 
@@ -30,6 +31,8 @@ scripts/
   bed.py              Checks through the printer's camera whether anything is on the bed
   bambu.py            Printer connection shared by print.py and bed.py
 ```
+
+A project that fixes a downloaded model whose licence doesn't allow sharing it has a script that reads your own download in place of `build.py`, and its `out/` isn't committed.
 
 ## Setup
 
