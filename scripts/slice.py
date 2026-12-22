@@ -14,7 +14,8 @@ every STL there. "support_blockers" maps a part to an STL in out/ that keeps sup
 that part, for example a thread that supports would clog:
 
     "support_blockers": {"bank": "bank-support-blocker"}
- For each material this writes <project>/sliced/<project>-<material>.gcode.3mf,
+
+For each material this writes <project>/sliced/<project>-<material>.gcode.3mf,
 which opens in Bambu Studio ready to send or print.
 
 The base profiles are Bambu Studio's own system presets for the printer, read from the app
@@ -39,6 +40,9 @@ p.add_argument("--studio", default="/Applications/BambuStudio.app",
 p.add_argument("--machine", default="Bambu Lab X2D 0.4 nozzle")
 p.add_argument("--process", default="0.20mm Standard @BBL X2D")
 p.add_argument("--bed", default="Textured PEI Plate")
+p.add_argument("--nozzle", choices=["left", "right"], default="left",
+               help="nozzle to print with, for filament loaded on that side. The right nozzle "
+                    "prints slower and can't reach the leftmost 20.5 mm of the plate")
 a = p.parse_args()
 
 FILAMENTS = {
@@ -110,9 +114,10 @@ def flat(kind, name, overrides=None):
 
 
 def assemble_list(path):
-    """Bambu Studio's assemble list, used when a part has a support blocker: the blocker goes in
-    as a volume of its part's object. The list keeps each STL's own coordinates, so a blocker
-    written alongside its part stays where it was put, and the plate is arranged after."""
+    """Bambu Studio's assemble list, used when a part has a support blocker or the plate goes on
+    the right nozzle. A blocker goes in as a volume of its part's object. The list keeps each
+    STL's own coordinates, so a blocker written alongside its part stays where it was put, and
+    the plate is arranged after."""
     objects = []
     for i, n in enumerate(names, start=1):
         objects.append({"path": str(project / "out" / f"{n}.stl"), "count": 1, "filaments": [1],
@@ -121,8 +126,11 @@ def assemble_list(path):
             objects.append({"path": str(project / "out" / f"{blockers[n]}.stl"), "count": 1,
                             "filaments": [1], "subtype": "support_blocker", "assemble_index": [i],
                             "pos_x": [0.0], "pos_y": [0.0], "pos_z": [0.0]})
-    path.write_text(json.dumps({"plates": [{"plate_name": slug, "need_arrange": True,
-                                            "objects": objects}]}))
+    plate = {"plate_name": slug, "need_arrange": True, "objects": objects}
+    if a.nozzle == "right":
+        # Without a manual map the slicer puts the one filament on the left nozzle.
+        plate["plate_params"] = {"filament_map_mode": "Manual", "filament_map": "2"}
+    path.write_text(json.dumps({"plates": [plate]}))
 
 
 unknown = [n for n in blockers if n not in names]
@@ -143,7 +151,7 @@ with tempfile.TemporaryDirectory() as tmp:
         fil = tmp / f"{material}.json"
         fil.write_text(json.dumps(flat("filament", FILAMENTS[material])))
         name = f"{slug}-{material}.gcode.3mf"
-        if blockers:
+        if blockers or a.nozzle == "right":
             assemble_list(tmp / "assemble.json")
             source = ["--load-assemble-list", str(tmp / "assemble.json")]
         else:
