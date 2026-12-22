@@ -45,15 +45,16 @@ Models are built in Python with [manifold3d](https://github.com/elalish/manifold
 
 ## Slicing and printing
 
-`scripts/slice.py --project <project>` puts every part of the project on one plate and slices it once per material listed in `slice.json`. It writes `<project>/sliced/<project>-<material>.gcode.3mf`.
+`scripts/slice.py --project <project>` puts every part of the project on one plate and slices it once per material listed in `slice.json`, or only for the one given by `--material`. It writes `<project>/sliced/<project>-<material>.gcode.3mf`.
 - **One plate, shared settings:** the parts print together with one set of settings, so `slice.json` should hold settings that suit the most demanding part. Bambu Studio's command line can't slice a project it has reloaded, which rules out per-part settings on a shared plate.
 - **Two-nozzle plates:** keep the prime tower on. When a plate uses both nozzles, the idle nozzle stays hot, only 5 °C below printing temperature by default, and oozes while the other prints. The tower catches that ooze. A spool jar's sleeve printed without it (to save about two hours) came out with nicks and stray hairs in a vertical line where each layer restarted. For a part whose surface shows, print each colour as its own plate, so one nozzle prints it from start to finish.
+- **Right nozzle:** a plate is sliced for the left nozzle unless you pass `--nozzle right`, for filament loaded on the right side. Bambu Studio's X2D profile runs the right nozzle with its "Bowden Standard" settings: outer walls at 50 mm/s instead of 200, and outer wall acceleration of 1,000 mm/s² instead of 5,000. The unicorn piggy bank's plate is predicted at 14 h 7 min on the right nozzle and 8 h 13 min on the left, so load a long print's filament on the left side when you can. The right nozzle can't reach the leftmost 20.5 mm of the plate.
 - **Profiles:** it uses Bambu Studio's own system presets for the X2D: the 0.4 mm nozzle, 0.20 mm Standard, Bambu PLA Pure or PETG HF, and the Textured PEI plate. The overrides from `slice.json` are applied on top.
 - **Requirement:** Bambu Studio must be installed in `/Applications`. Use `--studio` to point at it elsewhere.
 
 ### Printing over the LAN
 
-`scripts/print.py --project <project>` sends the sliced plate straight to the printer and starts it, with no Bambu Studio. It re-slices first if the plate is older than its STLs or `slice.json`.
+`scripts/print.py --project <project>` sends the sliced plate straight to the printer and starts it, with no Bambu Studio. It re-slices first if the plate is older than its STLs or `slice.json`, for the same nozzle as before.
 
 - **Printer setup:** the printer must be in LAN Only mode with Developer Mode on (Settings → WLAN), and have a USB drive in its port, formatted as a single FAT32 or exFAT partition. The plate is uploaded to that drive over FTPS and started over MQTT; the printer's internal storage can't be written over the LAN. Use a low-profile drive: the print head can hit a full-length one.
 - **Access code:** the 8-character code from the printer's LAN Only screen, read from the environment variable `BAMBU_ACCESS_CODE` or, with `--keyvault <vault>/<secret>`, from Azure Key Vault.
