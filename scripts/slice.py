@@ -43,6 +43,7 @@ p.add_argument("--bed", default="Textured PEI Plate")
 p.add_argument("--nozzle", choices=["left", "right"], default="left",
                help="nozzle to print with, for filament loaded on that side. The right nozzle "
                     "prints slower and can't reach the leftmost 20.5 mm of the plate")
+p.add_argument("--material", help="slice only this one of slice.json's materials; default: all of them")
 a = p.parse_args()
 
 FILAMENTS = {
@@ -133,6 +134,10 @@ def assemble_list(path):
     path.write_text(json.dumps({"plates": [plate]}))
 
 
+if a.material and a.material not in spec["materials"]:
+    sys.exit(f"{a.material} isn't one of {slug}'s materials: {', '.join(spec['materials'])}")
+materials = [a.material] if a.material else spec["materials"]
+
 unknown = [n for n in blockers if n not in names]
 if unknown:
     sys.exit(f"support_blockers name parts not on the plate: {', '.join(unknown)}")
@@ -147,7 +152,7 @@ with tempfile.TemporaryDirectory() as tmp:
     proc = tmp / "process.json"
     proc.write_text(json.dumps(flat("process", a.process,
                                     {"curr_bed_type": a.bed, **spec.get("process", {})})))
-    for material in spec["materials"]:
+    for material in materials:
         fil = tmp / f"{material}.json"
         fil.write_text(json.dumps(flat("filament", FILAMENTS[material])))
         name = f"{slug}-{material}.gcode.3mf"
