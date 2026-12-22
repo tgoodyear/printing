@@ -180,7 +180,10 @@ check_idle()
 
 if stale():
     print(f"slicing {slug}: plate missing or older than its parts")
-    subprocess.run([sys.executable, str(root / "scripts/slice.py"), "--project", slug], check=True)
+    cmd = [sys.executable, str(root / "scripts/slice.py"), "--project", slug]
+    if plate.exists() and [side for _, side, _ in sliced_filaments(plate)[0]] == ["right"]:
+        cmd += ["--nozzle", "right"]  # keep the side the plate was sliced for
+    subprocess.run(cmd, check=True)
 
 fils, md5 = sliced_filaments(plate)
 print("plate sliced for: " + ", ".join(f"filament {i} {kind} on the {side} nozzle" for i, side, kind in fils))
