@@ -1,4 +1,11 @@
 {
   "materials": ["silk"],
-  "parts": ["bank", "lid"]
+  "parts": ["bank", "lid"],
+  "process": {
+    "enable_support": "1",
+    "support_on_build_plate_only": "1",
+    "support_threshold_angle": "30",
+    "support_type": "tree(auto)"
+  },
+  "support_blockers": {"bank": "bank-support-blocker"}
 }

@@ -10,7 +10,7 @@
 | [`gyro-rings/`](gyro-rings/) | Print-in-place gyroscope fidget: nested rings on cone pivots |
 | [`tread/`](tread/) | Print-in-place tread fidget, shelved: the tread came off in every print, and a 3D model shows why (see its README) |
 | [`planetary-fidget/`](planetary-fidget/) | Print-in-place planetary gear fidget with herringbone teeth (both prints failed; see gyro-rings instead) |
-| [`unicorn-piggy-bank/`](unicorn-piggy-bank/) | A fix for the bottom cap of a MakerWorld unicorn piggy bank, which binds and stops short; made from your own download |
+| [`unicorn-piggy-bank/`](unicorn-piggy-bank/) | Fixes for a MakerWorld unicorn piggy bank: a bottom cap that binds and stops short, supports in its thread, and sharp edges; made from your own download |
 
 ## Layout
 
