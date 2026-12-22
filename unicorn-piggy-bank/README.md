@@ -24,13 +24,19 @@ The downloaded project scales the cap to 80% to match the bank. At that size the
 
 ## Supports
 
-The bank needs supports: about 860 mm² of its outside faces overhang the build plate, between 18 and 36 mm up. The slicer is set to support from the build plate only. From the plate, though, it also reaches up through the opening. It fills the thread grooves and grows trees into the hollow, which is wider than the opening, to hold up the inside of the dome. Sliced without a blocker, 48,000 of the 115,000 support moves are in the blocked region, which is the opening and the hollow.
+The bank needs supports: about 880 mm² of its outside faces overhang the build plate, mostly between 18 and 36 mm up. The slicer is set to support from the build plate only. From the plate, though, it also reaches up through the opening. It fills the thread grooves and grows trees into the hollow, which is wider than the opening, to hold up the inside of the dome. Sliced without a blocker, 48,000 of the 115,000 support moves are in the blocked region, which is the opening and the hollow.
 
-`fix.py` writes `bank-support-blocker.stl`, which covers the opening and the whole hollow, and `slice.json` attaches it to the bank as a support blocker. To find the hollow, the script fills a 0.5 mm voxel grid from the mesh, plugs the opening, closes gaps narrower than 6 mm (the coin slot), and floods the outside air in from the edge of the grid. The biggest pocket of air left over is the hollow, 277 cm³; the smaller ones are crevices in the hair. The blocker covers 1663 mm² (the threads and the inside of the dome). Of the outside overhangs it covers only 1.7 mm², on the rounded bottom edge. Sliced with the blocker, there are 55,000 support moves and none stand free in the hollow or the opening. The inside of the dome prints without support, and only 71 mm² of it is within 10° of flat.
+`fix.py` writes `bank-support-blocker.stl`, which covers the opening and the whole hollow, and `slice.json` attaches it to the bank as a support blocker. To find the hollow, the script fills a 0.5 mm voxel grid from the mesh, plugs the opening, closes gaps narrower than 6 mm (the coin slot), and floods the outside air in from the edge of the grid. The biggest pocket of air left over is the hollow, 277 cm³; the smaller ones are crevices in the hair. The blocker covers 1663 mm² (the threads and the inside of the dome). Of the outside overhangs it covers only 1.6 mm², on the rounded bottom edge. Sliced with the blocker, there are 55,000 support moves and none stand free in the hollow or the opening. The inside of the dome prints without support, and only 71 mm² of it is within 10° of flat.
 
 ## Sharp edges
 
-`fix.py` rounds the bottom edge and thin hair tips below 10 mm to a 1 mm radius, staying clear of the opening, and the eyelashes to 0.5 mm. It fills a voxel grid from the mesh, shrinks the solid by the radius, grows it back by the same amount, and cuts away what that removed. That rounds edges and thin tips and leaves smooth surfaces where they were. The bottom edge loses about 107 mm³ and each lash about 7 mm³, 109.5 mm³ in all. The lashes are found as the two biggest patches thinner than 1.2 mm (300 and 293 faces), and only material within 1 mm of them is cut. The script checks that the opening is unchanged.
+`fix.py` rounds the bottom edge and thin hair tips below 10 mm to a 1 mm radius, staying clear of the opening, and the eyelashes to 0.5 mm. It shrinks the solid by the radius, grows it back by the same amount, and cuts away what that removed. That rounds edges and thin tips and leaves smooth surfaces where they were.
+
+The script works on a voxel grid, 0.15 mm for the base and 0.06 mm for the lashes. Near the surface it measures distances exactly with libigl, first to the mesh and then to the shrunk solid's surface. Distances taken from the grid alone are off by up to one voxel, which leaves the rounds too small and kinked: on a 20 mm test block, rounding with them removed 2.2 mm³ where a true 1 mm round removes 50.3 mm³, and left kinks of about 43°. With exact distances the round follows the ideal to within 0.04 mm, and its sharpest turn is 10°.
+
+The cut stays 0.1 voxel outside the opened solid, so it never lies on an untouched face. Each round meets the faces beside it within about 10° of tangent. Where the rounded area ends, the cut fades out over two radii.
+
+The bottom edge loses about 237 mm³ and the lashes about 18 mm³ together, 255 mm³ in all. The lashes are found as the two biggest patches thinner than 1.2 mm (300 and 293 faces). The cut is full within 1 mm of them and fades out over the next 1 mm. On the long lash, the rounding also picks up the folds between the flat facets of the original mesh, as bands 0.02 to 0.03 mm deep. The script checks that the opening is unchanged.
 
 ![The eyelashes and bottom edge, as downloaded and rounded](renders/rounded.png)
 
@@ -45,7 +51,7 @@ python unicorn-piggy-bank/fix.py --source ~/Downloads/unicorn.3mf --plot-dir uni
 python scripts/slice.py --project unicorn-piggy-bank
 ```
 
-`fix.py` needs a few GB of memory and took about 10 minutes on 24 cores, mostly the screw-in check. `--clearance`, `--recess`, `--base-radius`, `--base-height` and `--lash-radius` change the amounts above; a radius of 0 skips that rounding. `--plot-dir` needs `requirements-render.txt`, and the rounding needs scikit-image (in `requirements.txt`).
+`fix.py` needs a few GB of memory and took about 10 minutes on 24 cores, mostly the screw-in check. `--clearance`, `--recess`, `--base-radius`, `--base-height` and `--lash-radius` change the amounts above; a radius of 0 skips that rounding. `--plot-dir` needs `requirements-render.txt`, and the rounding needs scikit-image and libigl (both in `requirements.txt`).
 
 Slicing puts the bank and cap on one plate in Bambu PLA Silk+: about 8 h 13 min and 243 g with supports.
 

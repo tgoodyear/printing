@@ -23,12 +23,15 @@ through the opening into the hollow. So this also writes a support blocker cover
 opening and the hollow, for slice.py to attach to the bank.
 
 Reviews also say the bottom edge is sharp enough to cut a hand and the eyelashes stick out in
-sharp points. The script rounds both with a morphological opening: it fills a voxel grid from
-the mesh (one upward ray per column), shrinks the solid by --base-radius or --lash-radius and
-grows it back by the same amount, and cuts away what that removed. That rounds edges and thin
-tips and leaves smooth surfaces where they were. The base is rounded below --base-height,
-clear of the opening so the thread is untouched. The lashes are found as the two biggest
-patches of the mesh thinner than 1.2 mm, and only material within 1 mm of them is cut.
+sharp points. The script rounds both with a morphological opening: it shrinks the solid by
+--base-radius or --lash-radius, grows it back by the same amount, and cuts away what that
+removed. That rounds edges and thin tips to that radius, each round meeting the faces beside
+it within about 10 degrees of tangent, and leaves smooth surfaces where they were. It works on
+a voxel grid (one upward ray per column says which cubes are inside) with exact distances to
+the mesh near the surface. The base is rounded below --base-height, clear of the opening so the
+thread is untouched. The lashes are found as the two biggest patches of the mesh thinner than
+1.2 mm; the cut is full within 1 mm of them. At the edge of each rounded area the cut fades
+out over two radii.
 
 Writes <out-dir>/bank.stl, lid.stl and bank-support-blocker.stl, placed on the bed as
 printed. --plot-dir writes lid-section.png, a cut through the seated cap before and after, and
@@ -44,6 +47,7 @@ import sys
 import zipfile
 from pathlib import Path
 
+import igl
 import manifold3d as m3
 import numpy as np
 import trimesh
@@ -177,15 +181,56 @@ def voxels(t, lo, hi, h):
 
 def rounding_cut(t, lo, hi, r, h, mask):
     """A solid to subtract from t: what an opening of radius r removes inside [lo, hi), only
-    where mask(x, y, z) is true (x, y, z broadcast over the grid)."""
+    where mask(x, y, z) is true (x, y, z broadcast over the grid), fading out over the last 2r
+    inside the mask's edge.
+
+    The grid says which side of the surface each cube is on; distances near the surface are
+    measured exactly, to the mesh and then to the shrunk solid's surface. Distances measured
+    between filled and empty cubes alone are off by up to a cube, which leaves a round too small
+    and meeting the faces beside it at an angle.
+    """
     pad = 2 * r + 4 * h
     lo, hi = np.asarray(lo, float) - pad, np.asarray(hi, float) + pad
     occ, xs, ys, zs = voxels(t, lo, hi, h)
-    depth = ndimage.distance_transform_edt(occ, sampling=h)
-    to_core = ndimage.distance_transform_edt(depth <= r, sampling=h)
-    # > 0 outside the opened solid, grown by 1.5 voxels so smooth surfaces aren't skimmed
-    field = to_core - (r + 1.5 * h)
-    field[~mask(xs[:, None, None], ys[None, :, None], zs[None, None, :])] = -1.0
+    m = np.broadcast_to(mask(xs[:, None, None], ys[None, :, None], zs[None, None, :]), occ.shape)
+
+    def at(idx):
+        return np.ascontiguousarray(np.c_[xs[idx[0]], ys[idx[1]], zs[idx[2]]], dtype=float)
+
+    def dist(points, v, f):
+        sq, _, _ = igl.point_mesh_squared_distance(points, np.ascontiguousarray(v, dtype=float),
+                                                    np.ascontiguousarray(f, dtype=np.int64))
+        return np.sqrt(sq).astype(np.float32)
+
+    # Signed distance to the surface, < 0 inside: exact from r + 3h deep to 2h outside, and
+    # beyond that only the side matters.
+    deep = ndimage.distance_transform_edt(occ, sampling=h) > r + 3 * h
+    far = ndimage.distance_transform_edt(~occ, sampling=h) > 2 * h
+    d = np.where(occ, -(r + 3 * h), 2 * h).astype(np.float32)
+    band = np.nonzero(~deep & ~far)
+    d[band] = np.where(occ[band], -1, 1) * dist(at(band), t.vertices, t.faces)
+    del deep
+    if not (d < -r).any():
+        sys.exit(f"nothing within the rounding grid is thicker than {2 * r} mm")
+    # The shrunk solid is where d < -r. Its surface, left open where it meets the grid's edge,
+    # gives the distance D to it; the opened solid is D <= r.
+    v, f, _, _ = measure.marching_cubes(d + r, 0.0, spacing=(h, h, h))
+    v += np.array([xs[0], ys[0], zs[0]])
+    field = np.full(occ.shape, -r, np.float32)  # > 0 where the opening removes material
+    field[far] = 2 * h
+    near = np.nonzero(~far & m & (d >= -r))
+    field[near] = dist(at(near), v, f) - r
+    del far, d
+    # A cut lying on a face it should leave alone would skim it in slivers, so the cut stays a
+    # tenth of a cube outside the opened solid. Each round then meets the faces beside it within
+    # about 10 degrees of tangent.
+    field -= 0.1 * h
+    # Where the mask ends, the cut fades out over 2r, the new surface rising back to the old,
+    # rather than stopping in a step.
+    inside = ndimage.distance_transform_edt(m, sampling=h).astype(np.float32)
+    field -= 2 * r * np.clip(1 - inside / (2 * r), 0.0, 1.0)
+    del inside
+    field[~m] = -1.0
     print(f"  grid {occ.shape} at {h} mm: removes about {(occ & (field > 0)).sum() * h ** 3:.1f} mm^3")
     v, f, _, _ = measure.marching_cubes(np.pad(field, 1, constant_values=-1.0), 0.0, spacing=(h, h, h))
     return man(trimesh.Trimesh(v + np.array([xs[0], ys[0], zs[0]]) - h, f[:, ::-1]))
@@ -295,9 +340,12 @@ if a.lash_radius:
     for patch in lashes(bank):
         print(f"lashes at {patch.mean(0).round(1)}: {len(patch)} thin faces")
         near = cKDTree(patch)
-        rounded -= rounding_cut(bank, patch.min(0), patch.max(0), a.lash_radius, 0.06,
+        # cut fully within 1 mm of the lash, then fade out over 2r; the grid must reach as far,
+        # before rounding_cut's own padding
+        reach = 1.0 + 2 * a.lash_radius
+        rounded -= rounding_cut(bank, patch.min(0) - reach, patch.max(0) + reach, a.lash_radius, 0.06,
                                 lambda x, y, z: near.query(np.stack(np.broadcast_arrays(x, y, z), -1).reshape(-1, 3),
-                                                           distance_upper_bound=1.0)[0].reshape(np.broadcast(x, y, z).shape) < 1.0)
+                                                           distance_upper_bound=reach)[0].reshape(np.broadcast(x, y, z).shape) < reach)
 if a.base_radius:
     keep = r_crest + KEEP
     print("base")
@@ -362,12 +410,13 @@ if a.plot_dir:
         front = bank.vertices[bank.vertices[:, 2] < 0.5]
         c = front[front[:, 1].argmin()] + [0, 0, 3]
         spots.append(("bottom edge", c, np.r_[0.3, -1.0, 0.25], 55))
-    view = pv.Plotter(shape=(len(spots), 2), window_size=(1400, 700 * len(spots)))
-    for row, (name, c, d, dist) in enumerate(spots):
-        for col, (m, when) in enumerate([(before, "as downloaded"), (after, "rounded")]):
-            view.subplot(row, col)
-            view.add_mesh(m, color="#9b72d4", smooth_shading=True)
-            view.camera_position = [tuple(c + d / np.linalg.norm(d) * dist), tuple(c), (0, 0, 1)]
-            view.add_text(f"{name}, {when}", font_size=12)
-    view.screenshot(str(plots / "rounded.png"))
-    print(f"wrote lid-section.png and rounded.png in {plots}")
+    if spots:  # nothing to show with both radii at 0
+        view = pv.Plotter(shape=(len(spots), 2), window_size=(1400, 700 * len(spots)))
+        for row, (name, c, d, dist) in enumerate(spots):
+            for col, (m, when) in enumerate([(before, "as downloaded"), (after, "rounded")]):
+                view.subplot(row, col)
+                view.add_mesh(m, color="#9b72d4", smooth_shading=True)
+                view.camera_position = [tuple(c + d / np.linalg.norm(d) * dist), tuple(c), (0, 0, 1)]
+                view.add_text(f"{name}, {when}", font_size=12)
+        view.screenshot(str(plots / "rounded.png"))
+    print(f"wrote {'lid-section.png and rounded.png' if spots else 'lid-section.png'} in {plots}")
