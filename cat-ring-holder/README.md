@@ -14,7 +14,7 @@ The tail is about 12 mm thick where rings come to rest and 10 mm near the tip, s
 
 **In one colour:** `python scripts/slice.py --project cat-ring-holder` from the repo root writes `sliced/cat-ring-holder-pla.gcode.3mf`: about 1 h 30 min and 38 g of PLA. The eyes don't show in this version, because they're a colour and not a groove. This version hasn't been printed.
 
-**In five colours:** `python cat-ring-holder/colour_plate.py --look mint-tray` writes `sliced/cat-ring-holder-mint-tray.gcode.3mf`: 5.6 h and 104 g, including the prime tower. It cuts the cat into one mesh per colour and puts each on its own filament:
+**In five colours:** `python cat-ring-holder/colour_plate.py --plate mint-tray` writes `sliced/cat-ring-holder-mint-tray.gcode.3mf`: 5.6 h and 104 g, including the prime tower. It cuts the cat into one mesh per colour and puts each on its own filament:
 
 | Filament | Preset | Loaded in | Grams |
 |---|---|---|---|
@@ -26,7 +26,7 @@ The tail is about 12 mm thick where rings come to rest and 10 mm near the tip, s
 
 Send it with one source per filament, in that order: `python scripts/print.py --project cat-ring-holder --material mint-tray --slots 0,1,2,3,ext`.
 
-The other looks are `pink-tray` and `apricot-tray` (a white cat in a different dish) and `apricot-cat` (an apricot cat with white paws, a purple collar and a mint dish). They slice, but only `mint-tray` has been printed. To change colours, edit `LOOKS` in `colour_plate.py`.
+The other plates are `pink-tray` and `apricot-tray` (a white cat in a different dish) and `apricot-cat` (an apricot cat with white paws, a purple collar and a mint dish). They slice, but only `mint-tray` has been printed. To change colours, edit `LOOKS` in `colour_plate.py`.
 
 ## How it is made
 

@@ -3,10 +3,10 @@
 The AMS colours print on the left nozzle and purple, on the external spool, on the right. Run
 from this folder; it needs Bambu Studio, like scripts/slice.py:
 
-    python colour_plate.py --look mint-tray
+    python colour_plate.py --plate mint-tray
 
 It cuts the model from build.py into one mesh per colour and slices them together into
-sliced/cat-ring-holder-<look>.gcode.3mf. scripts/print.py sends that with one source per
+sliced/cat-ring-holder-<plate>.gcode.3mf. scripts/print.py sends that with one source per
 filament, in the order of FILAMENTS below:
 
     python scripts/print.py --project cat-ring-holder --material mint-tray --slots 0,1,2,3,ext
@@ -73,24 +73,25 @@ def pieces(look, h):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("--look", choices=LOOKS, default="mint-tray")
+    p.add_argument("--plate", choices=LOOKS, default="mint-tray", help="which colours")
     p.add_argument("--grid", type=float, default=.35, help="grid spacing in mm, as in build.py")
     p.add_argument("--studio", default="/Applications/BambuStudio.app", help="Bambu Studio app bundle")
     p.add_argument("--machine", default="Bambu Lab X2D 0.4 nozzle")
     p.add_argument("--process", default="0.20mm Standard @BBL X2D")
     a = p.parse_args()
+    studio = Path(a.studio).resolve()
 
     spec = json.loads((here / "slice.json").read_text())
     process = {**spec["process"], "curr_bed_type": "Textured PEI Plate",
                "enable_prime_tower": "1", "wipe_tower_x": "185", "wipe_tower_y": "110"}
-    out = here / "sliced" / f"cat-ring-holder-{a.look}.gcode.3mf"
+    out = here / "sliced" / f"cat-ring-holder-{a.plate}.gcode.3mf"
     out.parent.mkdir(exist_ok=True)
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         slot = {c: i for i, c in enumerate(FILAMENTS, start=1)}
         objects = []
-        for c, m in sorted(pieces(a.look, a.grid).items()):
+        for c, m in sorted(pieces(a.plate, a.grid).items()):
             m.export(tmp / f"{c}.stl")
             objects.append({"path": str(tmp / f"{c}.stl"), "count": 1, "filaments": [slot[c]],
                             "assemble_index": [1], "pos_x": [100.0], "pos_y": [128.0], "pos_z": [0.0]})
@@ -102,16 +103,16 @@ if __name__ == "__main__":
                  "objects": objects,
                  "assembled_params": [{"assemble_index": 1, "height_ranges": [solid]}]}
         (tmp / "assemble.json").write_text(json.dumps({"plates": [plate]}))
-        (tmp / "machine.json").write_text(json.dumps(flat(a.studio, "machine", a.machine)))
+        (tmp / "machine.json").write_text(json.dumps(flat(studio, "machine", a.machine)))
         (tmp / "process.json").write_text(json.dumps(
-            flat(a.studio, "process", a.process, process, f"{a.process} (cat-ring-holder)")))
+            flat(studio, "process", a.process, process, f"{a.process} (cat-ring-holder)")))
         loads = []
         for c, (preset, shade, _) in FILAMENTS.items():
             loads.append(str(tmp / f"{c}.json"))
             Path(loads[-1]).write_text(json.dumps(
-                flat(a.studio, "filament", preset, {"filament_colour": shade}, f"{preset} {c}")))
+                flat(studio, "filament", preset, {"filament_colour": shade}, f"{preset} {c}")))
         r = subprocess.run(
-            [str(Path(a.studio) / "Contents/MacOS/BambuStudio"), "--slice", "0", "--orient", "0",
+            [str(studio / "Contents/MacOS/BambuStudio"), "--slice", "0", "--orient", "0",
              "--load-settings", f"{tmp / 'machine.json'};{tmp / 'process.json'}",
              "--load-filaments", ";".join(loads), "--load-assemble-list", str(tmp / "assemble.json"),
              "--outputdir", str(tmp), "--export-3mf", out.name],
@@ -123,5 +124,5 @@ if __name__ == "__main__":
         shutil.move(tmp / out.name, out)
     for pl in summary.get("sliced_plates", []):
         grams = [round(f.get("total_used_g", 0), 1) for f in pl.get("filaments", [])]
-        print(f"{a.look}: {pl['total_predication'] / 3600:.1f} h, grams by filament {grams}")
+        print(f"{a.plate}: {pl['total_predication'] / 3600:.1f} h, grams by filament {grams}")
     print(f"wrote {out}")

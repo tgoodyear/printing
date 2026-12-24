@@ -2,7 +2,7 @@
 
 Needs the repo's requirements.txt plus requirements-render.txt. Run from this folder:
 
-    python render.py --look mint-tray --out renders/cat-ring-holder.png
+    python render.py --plate mint-tray --out renders/cat-ring-holder.png
 """
 import argparse
 
@@ -14,7 +14,7 @@ from build import TAIL, curve
 from colour_plate import FILAMENTS, LOOKS, pieces
 
 p = argparse.ArgumentParser()
-p.add_argument("--look", choices=LOOKS, default="mint-tray")
+p.add_argument("--plate", choices=LOOKS, default="mint-tray")
 p.add_argument("--out", default="renders/cat-ring-holder.png")
 p.add_argument("--grid", type=float, default=.35, help="grid spacing in mm, as in build.py")
 a = p.parse_args()
@@ -33,7 +33,7 @@ def ring(z, bore=17.3, r=1.25):
     return m
 
 
-parts = pieces(a.look, a.grid)
+parts = pieces(a.plate, a.grid)
 pl = pv.Plotter(shape=(1, 2), window_size=(1800, 1000), off_screen=True, border=False)
 for c, azimuth in enumerate((-58, 28)):
     pl.subplot(0, c)

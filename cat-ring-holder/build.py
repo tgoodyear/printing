@@ -128,8 +128,9 @@ def fields(h, radius=RADIUS):
     """The grid, its corner, the whole cat, and the regions that can have a colour of their own.
 
     The eyes are a region only, not a groove: in one colour they don't show."""
-    lo = (-radius - 2, -radius - 2, -1.0)
-    P = grid(lo, (radius + 2, radius + 2, HEIGHT), h)
+    side = max(radius, RADIUS) + 2      # a smaller dish leaves the cat and its tail the same size
+    lo = (-side, -side, -1.0)
+    P = grid(lo, (side, side, HEIGHT), h)
     x, y, z = P
     head, head_r = (0, -6, 43), (17, 14, 13)
 
