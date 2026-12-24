@@ -396,10 +396,6 @@ def arm():
 
 
 # ---------------------------------------------------------------- colours
-def ellipsoid_m(c, r):
-    return Manifold.sphere(1.0, SEG).scale(r).translate(c)
-
-
 def mouth(F):
     """The mouth, by --mouth. MOUTH holds the cavity, TEETH and TONGUE their pieces."""
     def tooth_row(cx, cy, z, half, n, h=0.8, curve=0.0):

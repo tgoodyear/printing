@@ -42,19 +42,6 @@ class Shape:
     def __init__(self, f, lo, hi):
         self.f, self.lo, self.hi = f, np.array(lo, float), np.array(hi, float)
 
-    def mirror_x(self):
-        """This shape and its mirror in x = 0 (the shape must lie on one side)."""
-        f = self.f
-        lo, hi = self.lo.copy(), self.hi.copy()
-        m = max(abs(lo[0]), abs(hi[0]))
-        lo[0], hi[0] = -m, m
-        return Shape(lambda x, y, z: f(np.abs(x), y, z), lo, hi)
-
-    def __and__(self, other):
-        f, g = self.f, other.f
-        return Shape(lambda x, y, z: np.maximum(f(x, y, z), g(x, y, z)),
-                     np.maximum(self.lo, other.lo), np.minimum(self.hi, other.hi))
-
 
 def local(x, y, z, c, R):
     dx, dy, dz = x - c[0], y - c[1], z - c[2]
@@ -153,12 +140,6 @@ def ecyl(c, rx, ry, z0, z1, round_=0.0):
         q0, q1 = d + round_, dz + round_
         return np.sqrt(np.maximum(q0, 0) ** 2 + np.maximum(q1, 0) ** 2) + np.minimum(np.maximum(q0, q1), 0) - round_
     return Shape(f, (c[0] - rx, c[1] - ry, z0), (c[0] + rx, c[1] + ry, z1))
-
-
-def halfspace(n, offset, lo, hi):
-    """Keep n . p <= offset; lo and hi bound where it is applied."""
-    n = np.array(n, float) / np.linalg.norm(n)
-    return Shape(lambda x, y, z: n[0] * x + n[1] * y + n[2] * z - offset, lo, hi)
 
 
 def flat(shapes):
