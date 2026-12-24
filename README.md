@@ -11,6 +11,7 @@
 | [`tread/`](tread/) | Print-in-place tread fidget, shelved: the tread came off in every print, and a 3D model shows why (see its README) |
 | [`planetary-fidget/`](planetary-fidget/) | Print-in-place planetary gear fidget with herringbone teeth (both prints failed; see gyro-rings instead) |
 | [`cat-ring-holder/`](cat-ring-holder/) | A sleeping cat in a dish whose upright tail holds rings, in one colour or five |
+| [`card-wrestler/`](card-wrestler/) | A cowboy wrestler who holds a gift card, with posable arms and a hat that clicks on |
 | [`unicorn-piggy-bank/`](unicorn-piggy-bank/) | Fixes for a MakerWorld unicorn piggy bank: a bottom cap that binds and stops short, supports in its thread, and sharp edges; made from your own download |
 
 ## Layout
