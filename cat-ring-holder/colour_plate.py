@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
-from build import fields, mesh
+from build import RADIUS, fields, mesh
 
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here.parent / "scripts"))
@@ -47,9 +47,9 @@ LOOKS = {   # the cat's own colour, then the colour of each region that differs
 SOLID_TAIL = (60.0, 85.0)   # solid infill here, the thin top of the tail
 
 
-def pieces(look, h):
+def pieces(look, h, radius=RADIUS):
     """One mesh per colour, which together fill the whole cat. Earlier regions win an overlap."""
-    P, lo, whole, regions = fields(h)
+    P, lo, whole, regions = fields(h, radius)
     base, colours = LOOKS[look]
     taken = np.full_like(whole, 1e3)
     parts = {}
@@ -74,12 +74,15 @@ def pieces(look, h):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--plate", choices=LOOKS, default="mint-tray", help="which colours")
+    p.add_argument("--radius", type=float, default=RADIUS, help="radius of the dish in mm, as in build.py")
     p.add_argument("--grid", type=float, default=.35, help="grid spacing in mm, as in build.py")
     p.add_argument("--studio", default="/Applications/BambuStudio.app", help="Bambu Studio app bundle")
     p.add_argument("--machine", default="Bambu Lab X2D 0.4 nozzle")
     p.add_argument("--process", default="0.20mm Standard @BBL X2D")
     a = p.parse_args()
     studio = Path(a.studio).resolve()
+    if a.radius > 75:
+        p.error("a dish over 75 mm in radius runs into the prime tower")
 
     spec = json.loads((here / "slice.json").read_text())
     process = {**spec["process"], "curr_bed_type": "Textured PEI Plate",
@@ -91,7 +94,7 @@ if __name__ == "__main__":
         tmp = Path(tmp)
         slot = {c: i for i, c in enumerate(FILAMENTS, start=1)}
         objects = []
-        for c, m in sorted(pieces(a.plate, a.grid).items()):
+        for c, m in sorted(pieces(a.plate, a.grid, a.radius).items()):
             m.export(tmp / f"{c}.stl")
             objects.append({"path": str(tmp / f"{c}.stl"), "count": 1, "filaments": [slot[c]],
                             "assemble_index": [1], "pos_x": [100.0], "pos_y": [128.0], "pos_z": [0.0]})

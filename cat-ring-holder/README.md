@@ -54,7 +54,7 @@ Printed once, in `mint-tray`, on 24 December 2026: no errors, no loose strings a
 python build.py --out-dir out
 ```
 
-- `--radius`: radius of the dish. The cat stays the same size.
+- `--radius`: radius of the dish. The cat stays the same size. `colour_plate.py` takes it too. To keep a new size, change `RADIUS` in `build.py`: both scripts use it, and so does `print.py` when it re-slices.
 - `--grid`: grid spacing. Smaller is smoother and slower.
 - `--tolerance`: how far the mesh may move when it's simplified.
 
