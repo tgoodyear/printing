@@ -85,8 +85,8 @@ def height_ranges(part, on_plate, face_layer, brim_layer, solid_legs, body_from)
         layers.append((0.2, 11.0, brim_layer))
     if part == "body" and face_layer:
         layers.append((max(58.0 - body_from, 0.2), 105.5 - body_from, face_layer))
-    if part == "body" and solid_legs and not body_from:
-        solid.append((0.6, solid_legs))
+    if part == "body" and solid_legs > body_from + 0.2:
+        solid.append((max(0.6 - body_from, 0.2), solid_legs - body_from))
     if part == "pin":
         solid.append((0.2, 11.0))
     cuts = sorted({z for span in layers + solid for z in span[:2]})

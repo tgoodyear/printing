@@ -22,7 +22,7 @@ Every part is one solid, so the figure can be printed in one colour: `python scr
 |---|---|---|---|---|
 | `--plate hat` | Green | Purple | 2.9 h | 34 g |
 | `--plate arms` | Apricot, white | | 2.4 h | 41 g |
-| `--plate body` | Apricot, green, pink, white | Black | 17.1 h | 215 g |
+| `--plate body` | Apricot, green, pink, white | Black | 17 h | 215 g |
 
 ```bash
 python card-wrestler/colour_plate.py --plate body
@@ -72,7 +72,7 @@ python render.py            # needs requirements-render.txt
 - `--card-thick`, `--slot`: the card and the slot that holds it.
 - `--heel`: how far the soles reach back.
 
-`colour_plate.py` and `render.py` pass these on with `--build`, for example `--build='--hat bolts --mouth grin'`. `--colours` recolours pieces, for example `--colours trunks=pink,boots=green`. To keep a change, edit the defaults in `build.py` or `LOOK` in `colour_plate.py`, which `print.py` uses when it re-slices. The finer layers on the head take time: `--face-layer 0.16` brings the body from 17.1 h to 14.5 h.
+`colour_plate.py` and `render.py` pass these on with `--build`, for example `--build='--hat bolts --mouth grin'`. `--colours` recolours pieces, for example `--colours trunks=pink,boots=green`. To keep a change, edit the defaults in `build.py` or `LOOK` in `colour_plate.py`, which `print.py` uses when it re-slices. The finer layers on the head take time: `--face-layer 0.16` brings the body from 17 h to 14.5 h.
 
 Only the default figure has been printed.
 

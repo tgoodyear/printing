@@ -76,6 +76,7 @@ HAND_Y, HAND_Z = 28.0, 32.0  # where the card's plane and middle sit with the ar
 HEAD = (0.0, 2.0, 84.0)      # centre of the head
 hats.set_drop(a.hat_drop)
 HAT_Z = 97.0 + a.forehead - a.hat_drop                 # underside of the hat's brim on the figure
+HEAD_TOP = HAT_Z + hats.DOME + 1.0                     # top of the grids, over the dome that goes into the hat
 PIN_Y = hats.CY * a.hat_size # the hat's pin
 SLOT_BOTTOM = a.card_width / 2 + 0.5   # the slot runs 0.5 past the card's edge
 
@@ -104,7 +105,7 @@ HAIR, KEEP, TEETH, MOUTH, TONGUE, LIPS = [], [], [], [], [], []   # shapes colou
 
 
 def body_field():
-    F = Field((-BODY_X - 1, -26, -1), (BODY_X + 1, 28, HAT_Z + 6), a.res)
+    F = Field((-BODY_X - 1, -26, -1), (BODY_X + 1, 28, HEAD_TOP), a.res)
 
     # Boots: sole, foot, shaft, turned-down cuff, laces.
     for s in (-1, 1):
@@ -531,7 +532,7 @@ def hair_region():
     """The hair, locks, beard, moustache and brows, grown 2 mm to take in the grooves between locks and their blends with the skin,
     less the nose, teeth and tongue. body_field() has to have run, to fill HAIR and KEEP."""
     grow = lambda s, d: shape(lambda X, Y, Z, s=s: s.f(X, Y, Z) - d, tuple(np.array(s.lo) - d), tuple(np.array(s.hi) + d))
-    hf = Field((-BODY_X - 3, -33, 54), (BODY_X + 3, 25, HAT_Z + 6), a.res)
+    hf = Field((-BODY_X - 3, -33, 54), (BODY_X + 3, 25, HEAD_TOP), a.res)
     hf.add([grow(s, 2.0) for s in sdf.flat(HAIR)], k=0.5)
     kf = Field((-8, 12, 66), (8, 26, 90), a.res)
     kf.add([grow(s, 0.5) for s in sdf.flat(KEEP)], k=0.3)
