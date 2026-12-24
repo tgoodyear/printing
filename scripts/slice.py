@@ -33,6 +33,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from presets import flat
+
 p = argparse.ArgumentParser()
 p.add_argument("--project", required=True)
 p.add_argument("--studio", default="/Applications/BambuStudio.app",
@@ -53,7 +55,6 @@ FILAMENTS = {
 }
 
 studio = Path(a.studio).resolve()
-profiles = studio / "Contents/Resources/profiles/BBL"
 binary = studio / "Contents/MacOS/BambuStudio"
 root = Path(__file__).resolve().parent.parent
 project = (root / a.project).resolve()
@@ -67,51 +68,6 @@ stls += [project / "out" / f"{n}.stl" for n in blockers.values()]
 missing = [str(s) for s in stls if not s.exists()]
 if missing:
     sys.exit(f"missing parts: {', '.join(missing)}")
-
-
-def index(kind):
-    out = {}
-    for f in (profiles / kind).glob("*.json"):
-        try:
-            d = json.loads(f.read_text())
-        except (json.JSONDecodeError, UnicodeDecodeError):
-            continue
-        if "name" in d:
-            out[d["name"]] = d
-    return out
-
-
-META = {"name", "inherits", "include", "instantiation", "type", "from", "setting_id"}
-
-
-def resolve(idx, name):
-    """A preset with its "inherits" chain and its "include" templates merged in.
-
-    The X2D machine preset takes its start, end, layer-change, timelapse and
-    filament-change G-code from "include"d template presets (Bambu Studio reads
-    the key in PresetBundle.cpp). Without them the CLI falls back to generic
-    G-code that never loads filament from the AMS or picks an extruder.
-    """
-    d = idx[name]
-    merged = resolve(idx, d["inherits"]) if d.get("inherits") else {}
-    for inc in d.get("include", []):
-        merged.update({k: v for k, v in resolve(idx, inc).items() if k not in META})
-    merged.update(d)
-    merged.pop("include", None)
-    return merged
-
-
-def flat(kind, name, overrides=None):
-    d = resolve(index(kind), name)
-    d.pop("inherits", None)
-    for k, v in (overrides or {}).items():
-        old = d.get(k)
-        d[k] = [v] * len(old) if isinstance(old, list) else v
-    if overrides:
-        d["from"] = "User"
-        d["name"] = f"{name} ({slug})"
-        d.pop("setting_id", None)
-    return d
 
 
 def assemble_list(path):
@@ -148,13 +104,14 @@ failed = []
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     machine = tmp / "machine.json"
-    machine.write_text(json.dumps(flat("machine", a.machine)))
+    machine.write_text(json.dumps(flat(studio, "machine", a.machine)))
     proc = tmp / "process.json"
-    proc.write_text(json.dumps(flat("process", a.process,
-                                    {"curr_bed_type": a.bed, **spec.get("process", {})})))
+    proc.write_text(json.dumps(flat(studio, "process", a.process,
+                                    {"curr_bed_type": a.bed, **spec.get("process", {})},
+                                    f"{a.process} ({slug})")))
     for material in materials:
         fil = tmp / f"{material}.json"
-        fil.write_text(json.dumps(flat("filament", FILAMENTS[material])))
+        fil.write_text(json.dumps(flat(studio, "filament", FILAMENTS[material])))
         name = f"{slug}-{material}.gcode.3mf"
         if blockers or a.nozzle == "right":
             assemble_list(tmp / "assemble.json")
