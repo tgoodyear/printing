@@ -1,0 +1,8 @@
+{
+  "materials": ["pla"],
+  "parts": ["cat-ring-holder"],
+  "process": {
+    "brim_type": "no_brim",
+    "wall_loops": "3"
+  }
+}

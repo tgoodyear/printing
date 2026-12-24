@@ -19,6 +19,7 @@ The FTPS upload and the project_file command follow greghesp/ha-bambulab
 """
 import argparse
 import ftplib
+import json
 import re
 import ssl
 import subprocess
@@ -149,10 +150,16 @@ def upload(path, name):
         sys.exit(f"upload size mismatch: printer has {size} bytes, file is {path.stat().st_size}")
 
 
+# The plate is one of the project's colour_plate.py's, not one of slice.json's materials.
+own_script = ((project / "colour_plate.py").exists()
+              and a.material not in json.loads((project / "slice.json").read_text())["materials"])
+
+
 def stale():
     if not plate.exists():
         return True
-    inputs = [project / "slice.json", root / "scripts/slice.py", *(project / "out").glob("*.stl")]
+    inputs = [project / "slice.json", root / "scripts/slice.py", root / "scripts/presets.py",
+              *(project / "out").glob("*.stl"), *(project.glob("*.py") if own_script else [])]
     return any(f.stat().st_mtime > plate.stat().st_mtime for f in inputs)
 
 
@@ -182,7 +189,9 @@ if stale():
     print(f"slicing {slug}: plate missing or older than its parts")
     # only this material, so other materials' plates keep the nozzle they were sliced for
     cmd = [sys.executable, str(root / "scripts/slice.py"), "--project", slug, "--material", a.material]
-    if plate.exists() and [side for _, side, _ in sliced_filaments(plate)[0]] == ["right"]:
+    if own_script:
+        cmd = [sys.executable, str(project / "colour_plate.py"), "--plate", a.material]
+    elif plate.exists() and [side for _, side, _ in sliced_filaments(plate)[0]] == ["right"]:
         cmd += ["--nozzle", "right"]  # keep the side the plate was sliced for
     subprocess.run(cmd, check=True)
 

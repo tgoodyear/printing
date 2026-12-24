@@ -10,6 +10,7 @@
 | [`gyro-rings/`](gyro-rings/) | Print-in-place gyroscope fidget: nested rings on cone pivots |
 | [`tread/`](tread/) | Print-in-place tread fidget, shelved: the tread came off in every print, and a 3D model shows why (see its README) |
 | [`planetary-fidget/`](planetary-fidget/) | Print-in-place planetary gear fidget with herringbone teeth (both prints failed; see gyro-rings instead) |
+| [`cat-ring-holder/`](cat-ring-holder/) | A sleeping cat in a dish whose upright tail holds rings, in one colour or five |
 | [`unicorn-piggy-bank/`](unicorn-piggy-bank/) | Fixes for a MakerWorld unicorn piggy bank: a bottom cap that binds and stops short, supports in its thread, and sharp edges; made from your own download |
 
 ## Layout
@@ -18,6 +19,7 @@
 <project>/
   README.md     What it is, how to print and fit it, what was checked
   build.py      Generates the parts; takes --out-dir plus sizing flags
+  colour_plate.py  Slices a multi-colour plate, one mesh per colour (only some projects)
   out/          The STLs, committed so they can be sliced straight from the repo
   slice.json    Materials, parts and shared print settings for scripts/slice.py
   sliced/       Sliced .gcode.3mf files (not committed; rebuilt by scripts/slice.py)
@@ -27,6 +29,7 @@ scripts/
   check_parts.py      Rebuilds a project and checks its parts against out/
   escape.py           Searches for a way a print-in-place part can come out, allowing for flex
   slice.py            Slices a project's parts onto one plate with the Bambu Studio command line
+  presets.py          Bambu Studio's system presets as flat JSON, shared by slice.py and colour_plate.py
   print.py            Sends a sliced plate to the printer over the LAN and starts it
   bed.py              Checks through the printer's camera whether anything is on the bed
   bambu.py            Printer connection shared by print.py and bed.py
@@ -54,7 +57,7 @@ Models are built in Python with [manifold3d](https://github.com/elalish/manifold
 
 ### Printing over the LAN
 
-`scripts/print.py --project <project>` sends the sliced plate straight to the printer and starts it, with no Bambu Studio. It re-slices first if the plate is older than its STLs or `slice.json`, for the same nozzle as before.
+`scripts/print.py --project <project>` sends the sliced plate straight to the printer and starts it, with no Bambu Studio. It re-slices first if the plate is older than its STLs or `slice.json`, for the same nozzle as before. For a project with a `colour_plate.py`, `--material` can also name one of that script's plates.
 
 - **Printer setup:** the printer must be in LAN Only mode with Developer Mode on (Settings → WLAN), and have a USB drive in its port, formatted as a single FAT32 or exFAT partition. The plate is uploaded to that drive over FTPS and started over MQTT; the printer's internal storage can't be written over the LAN. Use a low-profile drive: the print head can hit a full-length one.
 - **Access code:** the 8-character code from the printer's LAN Only screen, read from the environment variable `BAMBU_ACCESS_CODE` or, with `--keyvault <vault>/<secret>`, from Azure Key Vault.
