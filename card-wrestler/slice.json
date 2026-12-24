@@ -1,0 +1,13 @@
+{
+  "materials": ["pla"],
+  "parts": ["body", "arm-left", "arm-right", "hat", "pin"],
+  "process": {
+    "brim_type": "outer_only",
+    "brim_width": "5",
+    "enable_support": "1",
+    "support_on_build_plate_only": "1",
+    "support_threshold_angle": "40",
+    "support_type": "tree(auto)",
+    "wall_loops": "3"
+  }
+}
