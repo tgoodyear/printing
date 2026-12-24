@@ -28,7 +28,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+import numpy as np
 import trimesh
+from manifold3d import Error, Manifold, Mesh
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
@@ -109,9 +111,11 @@ def above(files, height, sliver=0.5):
         if m.bounds[1][2] < height + sliver:
             continue
         if m.bounds[0][2] < height:
-            m = trimesh.intersections.slice_mesh_plane(m, [0, 0, 1], [0, 0, height], cap=True, engine="manifold")
-            if not m.is_watertight:
-                sys.exit(f"{f.name}: the cut at {height:g} mm left a hole; try 0.1 mm higher or lower")
+            solid = Manifold(Mesh(np.asarray(m.vertices, np.float32), np.asarray(m.faces, np.uint32)))
+            if solid.status() != Error.NoError:
+                sys.exit(f"{f.name}: not a closed solid ({solid.status()}), so it can't be cut")
+            cut = solid.trim_by_plane((0, 0, 1), height).to_mesh()
+            m = trimesh.Trimesh(cut.vert_properties[:, :3], cut.tri_verts)
         m.apply_translation([0, 0, -height])
         m.export(f)
         kept.append(f)

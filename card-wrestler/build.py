@@ -564,7 +564,7 @@ def arm_regions():
 def to_print_arm(pieces, side):
     """Lay the arm on its flat inner face, where the socket and slot open."""
     turn = (lambda m: m.mirror((1, 0, 0)).rotate((0, 90, 0))) if side == "left" else (lambda m: m.rotate((0, -90, 0)))
-    whole = turn(Manifold.batch_boolean([p for _, p in pieces], 0))
+    whole = turn(Manifold.batch_boolean([p for _, p in pieces], OpType.Add))
     lo = whole.bounding_box()[:3]
     return [(n, turn(p).translate((-lo[0], -lo[1], -lo[2]))) for n, p in pieces]
 
