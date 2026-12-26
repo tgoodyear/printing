@@ -33,7 +33,8 @@ scripts/
   presets.py          Bambu Studio's system presets as flat JSON, shared by slice.py and colour_plate.py
   print.py            Sends a sliced plate to the printer over the LAN and starts it
   bed.py              Checks through the printer's camera whether anything is on the bed
-  bambu.py            Printer connection shared by print.py and bed.py
+  watch.py            Watches a running print and stops with the reason when something needs a look
+  bambu.py            Printer connection shared by print.py, bed.py and watch.py
 ```
 
 A project that fixes a downloaded model whose licence doesn't allow sharing it has a script that reads your own download in place of `build.py`, and its `out/` isn't committed.
@@ -85,9 +86,25 @@ python scripts/bed.py
 - **Printer and access code:** the same flags and environment variables as `print.py`.
 - **Requirements:** `ffmpeg` on the path, plus `requirements.txt`.
 
+### Watching a print
+
+`scripts/watch.py` reads the printer's state every 45 seconds (`--interval`) and stops with one line saying why. It only reads, and never pauses or stops a print.
+
+```bash
+python scripts/watch.py                                # until the print ends or has a problem
+python scripts/watch.py --layer 2 --photo first.jpg    # until layer 2 starts, then take a photo
+python scripts/watch.py --minutes 60 --photo now.jpg   # the same, for an hour at most
+```
+
+- **Exit 0:** the print finished, reached `--layer`, or was still going when `--minutes` ran out. A reading that shows trouble or fails right at that limit is checked again first, so the watch can run a little over.
+- **Exit 1:** the printer paused, stopped or failed, or reports an error or a health message, in two readings in a row.
+- **Exit 2:** it had no reading for five minutes (`--blind-minutes`), or couldn't start. A watcher that can't see the printer says so instead of waiting on. The line gives the time of the last reading and, if there was one, the layer then.
+- **Photo:** `--photo` saves a camera frame when the watch stops. It takes the frame with `bed.py`, so it needs `ffmpeg` and LAN live view, and any red boxes on the frame mean nothing during a print.
+- **Printer and access code:** the same flags and environment variables as `print.py`.
+
 ## Checks
 
-`.github/workflows/tests.yml` runs `scripts/check_parts.py` for every project with a `build.py`. A run fails if any part is not watertight or not in one piece, or if a committed STL no longer matches its source. A print-in-place part, printed as several separate bodies already fitted together, is listed under `print_in_place` in its project's `slice.json` with its number of bodies, and is checked for that number instead. After changing a `build.py`, rebuild its `out/` and commit the STLs with it.
+`.github/workflows/tests.yml` runs `scripts/check_parts.py` for every project with a `build.py`. A run fails if any part is not watertight or not in one piece, or if a committed STL no longer matches its source. A print-in-place part, printed as several separate bodies already fitted together, is listed under `print_in_place` in its project's `slice.json` with its number of bodies, and is checked for that number instead. After changing a `build.py`, rebuild its `out/` and commit the STLs with it. It also runs the tests for `watch.py` (`python -m unittest discover -s scripts`), which need no printer.
 
 The same workflow runs `scripts/escape.py` on every project (it needs `requirements-test.txt`). For each part, and each neighbour within 3 mm of it, a motion planner ([OMPL](https://ompl.kavrakilab.org)) holds the neighbour still and looks for any combination of sliding and turning that takes the part right away. It tries straight lines and two-move paths first (a planet slides into the middle of its ring, then lifts out), then plans. The part may push up to a set distance into the neighbour, which stands in for the plastic bending; that distance is raised until the part gets out. A part passes if at least one neighbour, on its own, holds it to 1 mm (`--need`). That is stricter than holding it in place among all its neighbours: a part caged by several loose parts together gets out once they shift. A project whose `slice.json` has a `"retired"` note, a design kept for the record that is known to come apart, is skipped.
 
