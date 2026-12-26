@@ -8,7 +8,8 @@ It reads the printer's state over MQTT every --interval seconds and prints one
 line when it stops:
 
     exit 0  the print finished, --layer was reached, or --minutes ran out with
-            the print still going
+            the print still going (a reading that shows trouble or fails right
+            then is checked again first)
     exit 1  the printer paused, stopped or failed, or reports an error or a
             health message, in two readings in a row
     exit 2  no reading for --blind-minutes, so nothing is known about the
@@ -74,6 +75,8 @@ def progress(state):
 
 def watch(read, layer=None, minutes=None, blind_minutes=5, interval=45, now=time.time, sleep=time.sleep):
     """(exit code, why) once there is something to say. read() returns a state or raises ConnectionError."""
+    # A troubled or failed reading at the time limit is not an answer yet: the watch runs on
+    # until the next good one, a second troubled one, or the blind limit.
     start = seen = now()
     last, bad = None, 0
     while True:
@@ -84,7 +87,7 @@ def watch(read, layer=None, minutes=None, blind_minutes=5, interval=45, now=time
         t = now()
         out_of_time = minutes is not None and t - start >= minutes * 60
         if state is None:
-            if t - seen >= blind_minutes * 60 or out_of_time:
+            if t - seen >= blind_minutes * 60:
                 since = datetime.fromtimestamp(seen).strftime("%-I:%M %p")
                 before = f"; last seen {progress(last)}" if last else ""
                 return 2, f"can't see the printer since {since} ({problem}){before}"
@@ -99,18 +102,26 @@ def watch(read, layer=None, minutes=None, blind_minutes=5, interval=45, now=time
                     return 0, f"finished; {progress(state)}"
                 if layer is not None and state["gcode_state"] == "RUNNING" and state.get("layer_num", 0) >= layer:
                     return 0, f"reached layer {layer}; {progress(state)}"
-            if out_of_time:
-                return (1, f"{wrong}; {progress(state)}") if wrong else (0, f"still going after {minutes:g} min; {progress(state)}")
+                if out_of_time:
+                    return 0, f"still going after {minutes:g} min; {progress(state)}"
         sleep(interval)
 
 
 def photo(a, code):
-    """Save a camera frame with bed.py. Its verdict on the bed means nothing during a print."""
+    """Save a camera frame with bed.py. Its verdict on the bed means nothing during a print.
+
+    A failed photo is reported but never changes what the watch found.
+    """
     cmd = [sys.executable, str(Path(__file__).with_name("bed.py")), "--printer", a.printer, "--out", a.photo]
     if a.serial:
         cmd += ["--serial", a.serial]
-    Path(a.photo).unlink(missing_ok=True)  # an old frame must not pass for a new one
-    r = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "BAMBU_ACCESS_CODE": code})
+    try:
+        Path(a.photo).unlink(missing_ok=True)  # an old frame must not pass for a new one
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=180,
+                           env={**os.environ, "BAMBU_ACCESS_CODE": code})
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"no photo: {e}")
+        return
     if Path(a.photo).exists():
         print(f"photo saved to {a.photo}")
     else:

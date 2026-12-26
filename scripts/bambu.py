@@ -37,8 +37,11 @@ def access_code(keyvault=None):
         return code
     if keyvault:
         vault, _, secret = keyvault.partition("/")
-        r = subprocess.run(["az", "keyvault", "secret", "show", "--vault-name", vault, "--name", secret,
-                            "--query", "value", "-o", "tsv"], capture_output=True, text=True)
+        try:
+            r = subprocess.run(["az", "keyvault", "secret", "show", "--vault-name", vault, "--name", secret,
+                                "--query", "value", "-o", "tsv"], capture_output=True, text=True, timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            sys.exit(f"could not read {keyvault} from Key Vault: {e}")
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
         sys.exit(f"could not read {keyvault} from Key Vault: {r.stderr.strip()}")

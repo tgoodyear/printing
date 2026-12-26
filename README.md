@@ -96,7 +96,7 @@ python scripts/watch.py --layer 2 --photo first.jpg    # until layer 2 starts, t
 python scripts/watch.py --minutes 60 --photo now.jpg   # the same, for an hour at most
 ```
 
-- **Exit 0:** the print finished, reached `--layer`, or was still going when `--minutes` ran out.
+- **Exit 0:** the print finished, reached `--layer`, or was still going when `--minutes` ran out. A reading that shows trouble or fails right at that limit is checked again first, so the watch can run a little over.
 - **Exit 1:** the printer paused, stopped or failed, or reports an error or a health message, in two readings in a row.
 - **Exit 2:** it had no reading for five minutes (`--blind-minutes`), or couldn't start. A watcher that can't see the printer says so instead of waiting on. The line gives the time of the last reading and, if there was one, the layer then.
 - **Photo:** `--photo` saves a camera frame when the watch stops. It takes the frame with `bed.py`, so it needs `ffmpeg` and LAN live view, and any red boxes on the frame mean nothing during a print.

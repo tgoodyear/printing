@@ -1,7 +1,12 @@
 """python -m unittest discover -s scripts"""
+import contextlib
+import io
+import os
+import tempfile
 import unittest
+import unittest.mock
 
-from watch import Reader, watch
+from watch import Reader, main, watch
 
 
 def state(gcode="RUNNING", layer=1, error=0, hms=()):
@@ -73,8 +78,16 @@ class Watch(unittest.TestCase):
         (code, _), _ = run([state(), LOST, LOST, state(), LOST, LOST, state("FINISH", 42)], blind_minutes=5)
         self.assertEqual(code, 0)
 
-    def test_time_runs_out_blind(self):
-        self.assertEqual(run([state(), LOST], blind_minutes=60, minutes=10)[0][0], 2)
+    def test_trouble_at_the_time_limit(self):
+        """One troubled reading right at the limit is confirmed or cleared by the next."""
+        (code, why), minutes = run([state(), state("PAUSE"), state()], minutes=1)
+        self.assertEqual((code, minutes), (0, 2))
+        self.assertIn("still going", why)
+        self.assertEqual(run([state(), state("PAUSE")], minutes=1), ((1, unittest.mock.ANY), 2))
+
+    def test_blind_at_the_time_limit(self):
+        self.assertEqual(run([state(), LOST, state()], minutes=1), ((0, unittest.mock.ANY), 2))
+        self.assertEqual(run([state(), LOST], minutes=1, blind_minutes=5), ((2, unittest.mock.ANY), 5))
 
 
 class Reconnect(unittest.TestCase):
@@ -98,6 +111,35 @@ class Reconnect(unittest.TestCase):
             read()
         self.assertEqual(read()["gcode_state"], "RUNNING")
         self.assertEqual((len(opened), len(closed)), (2, 1))
+
+
+class Startup(unittest.TestCase):
+    ARGS = ["watch.py", "--printer", "printer.invalid", "--keyvault", "vault/secret"]
+
+    def exit_code(self, *more, env=None, result=(0, "finished")):
+        with (unittest.mock.patch("sys.argv", [*self.ARGS, *more]),
+              unittest.mock.patch.dict("os.environ", env or {}, clear=False),
+              unittest.mock.patch("watch.watch", return_value=result),
+              contextlib.redirect_stdout(io.StringIO()) as out,
+              contextlib.redirect_stderr(out),
+              self.assertRaises(SystemExit) as stop):
+            main()
+        return stop.exception.code, out.getvalue()
+
+    def test_no_az(self):
+        with (unittest.mock.patch("bambu.subprocess.run", side_effect=FileNotFoundError("no az")),
+              unittest.mock.patch.dict("os.environ")):
+            os.environ.pop("BAMBU_ACCESS_CODE", None)
+            code, said = self.exit_code()
+        self.assertEqual(code, 2)
+        self.assertIn("no az", said)
+
+    def test_a_failed_photo_keeps_the_result(self):
+        with tempfile.TemporaryDirectory() as folder:  # a folder can't be replaced by a photo
+            for result in (0, 1, 2):
+                code, said = self.exit_code("--photo", folder, env={"BAMBU_ACCESS_CODE": "x"}, result=(result, "why"))
+                self.assertEqual(code, result)
+                self.assertIn("no photo", said)
 
 
 if __name__ == "__main__":
