@@ -1,4 +1,4 @@
-"""Talking to a Bambu printer over the LAN: shared by print.py and bed.py.
+"""Talking to a Bambu printer over the LAN: shared by print.py, bed.py and watch.py.
 
 The printer must be in LAN Only mode with Developer Mode on. The access code
 (on the printer's LAN Only screen) comes from the BAMBU_ACCESS_CODE
@@ -85,6 +85,7 @@ class Printer:
         self.c.connect(host, 8883, keepalive=30)
         self.c.loop_start()
         if not self.connected.wait(10):
+            self.close()  # a caller that tries again must not leave this session's thread behind
             sys.exit(f"no MQTT connection to {host}:8883 (LAN Only mode on? access code right?)")
 
     def _connect(self, client, userdata, flags, rc, props=None):
