@@ -18,7 +18,7 @@ LOST = ConnectionError("no route")
 
 
 def run(readings, **kw):
-    """Watch a list of readings, 60 s apart; the last one repeats."""
+    """Watch a list of readings, 60 s apart by default; the last one repeats."""
     clock, left = [0.0], list(readings)
 
     def read():
@@ -27,12 +27,13 @@ def run(readings, **kw):
             raise r
         return r
 
-    def sleep(_):
-        clock[0] += 60
+    def sleep(seconds):
+        clock[0] += seconds
         if clock[0] > 86400:
             raise AssertionError("the watch never stopped")
 
-    return watch(read, now=lambda: clock[0], sleep=sleep, **kw), clock[0] / 60
+    result = watch(read, now=lambda: clock[0], sleep=sleep, **{"interval": 60, **kw})
+    return result, clock[0] / 60
 
 
 class Watch(unittest.TestCase):
@@ -73,6 +74,18 @@ class Watch(unittest.TestCase):
         self.assertIn("no route", why)
         self.assertIn("layer 7", why)
         self.assertEqual(run([LOST], blind_minutes=5), run([LOST], blind_minutes=5, minutes=240))
+
+    def test_blind_with_a_long_interval(self):
+        """The warning comes at the blind limit even when readings are further apart than that."""
+        (code, _), minutes = run([state(), LOST], blind_minutes=5, interval=600)
+        self.assertEqual((code, minutes), (2, 5))
+        (code, _), minutes = run([state(), LOST], blind_minutes=5, interval=70)
+        self.assertEqual((code, minutes), (2, 5))
+
+    def test_seen_again_after_a_long_gap(self):
+        """A reading after a gap is the print's real state, so it decides."""
+        (code, _), _ = run([state(), LOST, LOST, LOST, LOST, state("FINISH", 42)], blind_minutes=5)
+        self.assertEqual(code, 0)
 
     def test_short_gap(self):
         (code, _), _ = run([state(), LOST, LOST, state(), LOST, LOST, state("FINISH", 42)], blind_minutes=5)

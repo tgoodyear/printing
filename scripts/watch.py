@@ -104,7 +104,8 @@ def watch(read, layer=None, minutes=None, blind_minutes=5, interval=45, now=time
                     return 0, f"reached layer {layer}; {progress(state)}"
                 if out_of_time:
                     return 0, f"still going after {minutes:g} min; {progress(state)}"
-        sleep(interval)
+        # Wake for a last try when the blind limit is up, however long the interval is.
+        sleep(min(interval, max(1, seen + blind_minutes * 60 - now())))
 
 
 def photo(a, code):
