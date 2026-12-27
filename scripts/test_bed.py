@@ -32,8 +32,8 @@ def heatbed(level=45, seed=2):
     return g
 
 
-def frame(grey, box=None):
-    rgb = np.repeat(grey[..., None], 3, axis=2)
+def frame(grey, box=None, tint=(1, 1, 1)):
+    rgb = np.repeat(grey[..., None], 3, axis=2) * tint
     if box:  # a bright red print
         y0, y1, x0, x1 = box
         rgb[y0:y1, x0:x1] = (220, 30, 30)
@@ -76,6 +76,15 @@ class MissingPlate(unittest.TestCase):
     def test_plate_in_dim_light_is_clear(self):
         code, _, _ = run(frame(plate(level=60, speckle=6)))
         self.assertEqual(code, 0)
+
+    def test_lowered_plate_out_of_focus_is_there(self):
+        # After a tall print the plate shows little speckle, but keeps its warm grey.
+        code, text, _ = run(frame(plate(level=95, speckle=1), tint=(1.03, 1.05, 0.83)))
+        self.assertEqual((code, "bed looks clear" in text), (0, True))
+
+    def test_bluish_heatbed_is_missing(self):
+        code, _, _ = run(frame(heatbed(level=65), tint=(0.86, 1.09, 1.03)))
+        self.assertEqual(code, 3)
 
     def test_print_on_plate_is_found(self):
         code, text, _ = run(frame(plate(), box=(500, 800, 900, 1300)))
