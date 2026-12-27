@@ -17,21 +17,28 @@ runs the bed sits up near the camera and the check can miss things, so it
 says so.
 
 Missing plate: this is checked first, whatever --region and --min-area say.
-The removable plate is rough, speckled PEI; the heatbed under it is smooth
-and dark, with printed lettering and checker markers. Over a fixed patch of
-the lower middle of the frame (x 0.35-0.75, y 0.72-1.0, which is bed at every
-bed height seen) it measures the fine speckle in blocks of 16 px: the standard
-deviation of the picture minus a 1.5 px blur. A block with a deviation over 2.5
-counts as textured. If fewer than a quarter of the blocks are textured, the
-plate is not there: it says "the build plate is not on the printer", saves the
-frame and exits 3, and does not look for prints. Plate frames, clear or with a
-print, had 58-99% textured blocks and the bare heatbed 6%. The patch position
-is a choice; the numbers compare the plate's own surface with a smooth one.
-Limits: it was set from one bare-heatbed frame, so the margin in other
-lighting or camera focus is unknown; a plate badly out of focus, or a print
-covering most of the patch, can read as missing (a false alarm, the safe
-side); a smooth plate in place of the textured one, or a sheet laid over the
-heatbed, would pass as a plate. A frame whose patch is too dark exits 2.
+The removable plate is rough, speckled PEI, a slightly warm grey; the heatbed
+under it is smooth, dark and slightly blue, with printed lettering and checker
+markers. The plate counts as there if the frame shows either sign:
+
+- Texture. Over a fixed patch of the lower middle of the frame (x 0.35-0.75,
+  y 0.72-1.0) it measures the fine speckle in blocks of 16 px: the standard
+  deviation of the picture minus a 1.5 px blur. A block with a deviation over
+  2.5 counts as textured, and a quarter of the blocks must be. Plate frames had
+  58-99%, the bare heatbed 6%.
+- Colour. After a tall print the bed is lowered so far that the plate is out of
+  focus and part of the patch is the chamber's back wall: a clear plate then had
+  only 22% textured blocks. So it also takes the median colour nearer the front
+  (x 0.35-0.72, y 0.88-1.0) and compares red with blue, (R-B)/(R+G+B). That
+  plate had +0.069 and the bare heatbed -0.057; over +0.03 counts as the plate.
+
+With neither, it says "the build plate is not on the printer", saves the frame
+and exits 3, and does not look for prints. The patches and limits are choices.
+Limits: they were set from one bare-heatbed frame and one frame of a plate that
+low, so the margin in other lighting is unknown. A print covering most of the
+patch can read as a missing plate (a false alarm, the safe side). A smooth
+plate in place of the textured one, or a sheet or a warm-coloured print over
+the bare heatbed, can pass as a plate. A frame whose patch is too dark exits 2.
 
 How it decides whether something is on the plate: the textured PEI plate is dark grey with little colour, so the
 check marks pixels that are clearly coloured (saturation over 0.4) or near
@@ -152,11 +159,13 @@ else:
     except OSError as e:  # the printer refused or did not answer
         give_up(f"could not reach the printer: {e}")
 
-# The bare heatbed is smooth; the removable plate is speckled. See "Missing plate".
+# The bare heatbed is smooth and bluish; the removable plate is speckled and warmer. See "Missing plate".
 PLATE_PATCH = (0.35, 0.72, 0.75, 1.0)  # x0,y0,x1,y1 as fractions of the frame
 BLOCK = 16          # px
 SPECKLE = 2.5       # a block with a fine-detail deviation over this is textured
-MIN_TEXTURED = 0.25  # fewer textured blocks than this: no plate
+MIN_TEXTURED = 0.25  # this share of textured blocks shows the plate
+COLOUR_PATCH = (0.35, 0.88, 0.72, 1.0)  # bed at every bed height seen
+MIN_WARMTH = 0.03   # (R-B)/(R+G+B) over this also shows the plate
 
 
 def textured_fraction(frame):
@@ -172,12 +181,21 @@ def textured_fraction(frame):
     return float((blocks > SPECKLE).mean()), float(grey[ys, xs].mean() / 255)
 
 
+def warmth(frame):
+    """How much redder than blue the bed is near the front: (R-B)/(R+G+B) of the median colour."""
+    rgb = np.asarray(frame.convert("RGB")).astype(float)
+    h, w = rgb.shape[:2]
+    x0, y0, x1, y1 = COLOUR_PATCH
+    red, green, blue = np.median(rgb[int(y0 * h):int(y1 * h), int(x0 * w):int(x1 * w)].reshape(-1, 3), axis=0)
+    return float((red - blue) / max(red + green + blue, 1))
+
+
 # Scale to a 1920-wide frame so --min-area means the same at any stream size.
 scale = 1920 / frame.width
 if scale != 1:
     frame = frame.resize((1920, round(frame.height * scale)))
 textured, patch_light = textured_fraction(frame)
-if patch_light < 0.12 or textured < MIN_TEXTURED:
+if patch_light < 0.12 or (textured < MIN_TEXTURED and warmth(frame) < MIN_WARMTH):
     # Save the frame first: watch.py --photo relies on it, whatever the verdict.
     try:
         frame.save(a.out)
@@ -185,7 +203,8 @@ if patch_light < 0.12 or textured < MIN_TEXTURED:
         give_up(f"could not save the frame to {a.out}: {e}")
     if patch_light < 0.12:
         give_up(f"the frame is too dark to judge (chamber light off?); frame saved to {a.out}")
-    print(f"the build plate is not on the printer (only {textured:.0%} of the bed patch shows the plate's texture); "
+    print(f"the build plate is not on the printer (only {textured:.0%} of the bed patch shows the plate's texture, "
+          "and the bed isn't the plate's colour); "
           f"frame saved to {a.out}", file=sys.stderr)
     sys.exit(3)
 hsv = np.asarray(frame.convert("HSV")).astype(float) / 255
