@@ -8,14 +8,32 @@ Steps: turn the chamber light on if it is off; take one frame from the
 camera's RTSPS live view (port 322; the printer's LAN live view must be on);
 put the light back; look for prints on the plate. It saves the frame with a
 red box round anything it finds, and exits 0 if the bed looks clear, 1 if
-something is on it, 2 if it could not tell.
+something is on it, 2 if it could not tell, 3 if the build plate is not on
+the printer.
 
 It never moves the bed. The check is meant for when a job has ended: the end
 G-code has lowered the bed by then, so the whole plate is in view. While a job
 runs the bed sits up near the camera and the check can miss things, so it
 says so.
 
-How it decides: the textured PEI plate is dark grey with little colour, so the
+Missing plate: this is checked first, whatever --region and --min-area say.
+The removable plate is rough, speckled PEI; the heatbed under it is smooth
+and dark, with printed lettering and checker markers. Over a fixed patch of
+the lower middle of the frame (x 0.35-0.75, y 0.72-1.0, which is bed at every
+bed height seen) it measures the fine speckle in blocks of 16 px: the standard
+deviation of the picture minus a 1.5 px blur. A block with a deviation over 2.5
+counts as textured. If fewer than a quarter of the blocks are textured, the
+plate is not there: it says "the build plate is not on the printer", saves the
+frame and exits 3, and does not look for prints. Plate frames, clear or with a
+print, had 58-99% textured blocks and the bare heatbed 6%. The patch position
+is a choice; the numbers compare the plate's own surface with a smooth one.
+Limits: it was set from one bare-heatbed frame, so the margin in other
+lighting or camera focus is unknown; a plate badly out of focus, or a print
+covering most of the patch, can read as missing (a false alarm, the safe
+side); a smooth plate in place of the textured one, or a sheet laid over the
+heatbed, would pass as a plate. A frame whose patch is too dark exits 2.
+
+How it decides whether something is on the plate: the textured PEI plate is dark grey with little colour, so the
 check marks pixels that are clearly coloured (saturation over 0.4) or near
 white, inside --region. It erases marks thinner than about 8 px, which drops
 the plate's printed outlines and its speckle, then counts what is left in
@@ -134,10 +152,42 @@ else:
     except OSError as e:  # the printer refused or did not answer
         give_up(f"could not reach the printer: {e}")
 
+# The bare heatbed is smooth; the removable plate is speckled. See "Missing plate".
+PLATE_PATCH = (0.35, 0.72, 0.75, 1.0)  # x0,y0,x1,y1 as fractions of the frame
+BLOCK = 16          # px
+SPECKLE = 2.5       # a block with a fine-detail deviation over this is textured
+MIN_TEXTURED = 0.25  # fewer textured blocks than this: no plate
+
+
+def textured_fraction(frame):
+    """Fraction of blocks in the plate patch that show the plate's fine speckle, and the patch's mean brightness (0-1)."""
+    grey = np.asarray(frame.convert("L")).astype(float)
+    fine = grey - ndimage.gaussian_filter(grey, 1.5)
+    gh, gw = grey.shape
+    ys = slice(int(PLATE_PATCH[1] * gh), int(PLATE_PATCH[3] * gh))
+    xs = slice(int(PLATE_PATCH[0] * gw), int(PLATE_PATCH[2] * gw))
+    fine = fine[ys, xs]
+    bh, bw = fine.shape[0] // BLOCK, fine.shape[1] // BLOCK
+    blocks = fine[:bh * BLOCK, :bw * BLOCK].reshape(bh, BLOCK, bw, BLOCK).std(axis=(1, 3))
+    return float((blocks > SPECKLE).mean()), float(grey[ys, xs].mean() / 255)
+
+
 # Scale to a 1920-wide frame so --min-area means the same at any stream size.
 scale = 1920 / frame.width
 if scale != 1:
     frame = frame.resize((1920, round(frame.height * scale)))
+textured, patch_light = textured_fraction(frame)
+if patch_light < 0.12 or textured < MIN_TEXTURED:
+    # Save the frame first: watch.py --photo relies on it, whatever the verdict.
+    try:
+        frame.save(a.out)
+    except (OSError, ValueError) as e:
+        give_up(f"could not save the frame to {a.out}: {e}")
+    if patch_light < 0.12:
+        give_up(f"the frame is too dark to judge (chamber light off?); frame saved to {a.out}")
+    print(f"the build plate is not on the printer (only {textured:.0%} of the bed patch shows the plate's texture); "
+          f"frame saved to {a.out}", file=sys.stderr)
+    sys.exit(3)
 hsv = np.asarray(frame.convert("HSV")).astype(float) / 255
 h, w = hsv.shape[:2]
 try:
