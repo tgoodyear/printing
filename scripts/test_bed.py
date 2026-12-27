@@ -83,9 +83,10 @@ class MissingPlate(unittest.TestCase):
         self.assertIn("something on the bed", text)
 
     def test_dark_frame_cannot_be_judged(self):
-        code, text, _ = run(frame(heatbed(level=5)))
+        code, text, saved = run(frame(heatbed(level=5)))
         self.assertEqual(code, 2)
         self.assertIn("too dark", text)
+        self.assertTrue(saved, "the frame is still saved")
 
 
 if __name__ == "__main__":

@@ -177,13 +177,14 @@ scale = 1920 / frame.width
 if scale != 1:
     frame = frame.resize((1920, round(frame.height * scale)))
 textured, patch_light = textured_fraction(frame)
-if patch_light < 0.12:
-    give_up("the frame is too dark to judge (chamber light off?)")
-if textured < MIN_TEXTURED:
+if patch_light < 0.12 or textured < MIN_TEXTURED:
+    # Save the frame first: watch.py --photo relies on it, whatever the verdict.
     try:
         frame.save(a.out)
     except (OSError, ValueError) as e:
-        give_up(f"the build plate is not on the printer, and the frame could not be saved to {a.out}: {e}")
+        give_up(f"could not save the frame to {a.out}: {e}")
+    if patch_light < 0.12:
+        give_up(f"the frame is too dark to judge (chamber light off?); frame saved to {a.out}")
     print(f"the build plate is not on the printer (only {textured:.0%} of the bed patch shows the plate's texture); "
           f"frame saved to {a.out}", file=sys.stderr)
     sys.exit(3)
