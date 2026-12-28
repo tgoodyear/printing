@@ -15,6 +15,9 @@ that part, for example a thread that supports would clog:
 
     "support_blockers": {"bank": "bank-support-blocker"}
 
+"centre": true puts a project's only part in the middle of the bed, for one that nearly fills
+it: Bambu Studio's own arranging keeps a margin and turns such a part away.
+
 For each material this writes <project>/sliced/<project>-<material>.gcode.3mf,
 which opens in Bambu Studio ready to send or print.
 
@@ -61,6 +64,7 @@ project = (root / a.project).resolve()
 slug = project.name  # "brass-stand-roller/" from tab completion still names files cleanly
 spec = json.loads((project / "slice.json").read_text())
 blockers = spec.get("support_blockers", {})
+centre = spec.get("centre", False)
 names = spec.get("parts") or sorted(f.stem for f in (project / "out").glob("*.stl")
                                     if f.stem not in blockers.values())
 stls = [project / "out" / f"{n}.stl" for n in names]
@@ -68,22 +72,25 @@ stls += [project / "out" / f"{n}.stl" for n in blockers.values()]
 missing = [str(s) for s in stls if not s.exists()]
 if missing:
     sys.exit(f"missing parts: {', '.join(missing)}")
+if centre and len(names) != 1:
+    sys.exit("centre is for a project with one part")
 
 
 def assemble_list(path):
-    """Bambu Studio's assemble list, used when a part has a support blocker or the plate goes on
-    the right nozzle. A blocker goes in as a volume of its part's object. The list keeps each
-    STL's own coordinates, so a blocker written alongside its part stays where it was put, and
-    the plate is arranged after."""
+    """Bambu Studio's assemble list, used when a part has a support blocker, the plate goes on
+    the right nozzle or the part is centred. A blocker goes in as a volume of its part's object.
+    The list keeps each STL's own coordinates, so a blocker written alongside its part stays where
+    it was put. The plate is arranged after, unless the part is centred."""
     objects = []
+    middle = [float(v) / 2 for v in bed[2].split("x")] if centre else [0.0, 0.0]
+    at = {"pos_x": middle[:1], "pos_y": middle[1:], "pos_z": [0.0]}
     for i, n in enumerate(names, start=1):
         objects.append({"path": str(project / "out" / f"{n}.stl"), "count": 1, "filaments": [1],
-                        "assemble_index": [i], "pos_x": [0.0], "pos_y": [0.0], "pos_z": [0.0]})
+                        "assemble_index": [i], **at})
         if n in blockers:
             objects.append({"path": str(project / "out" / f"{blockers[n]}.stl"), "count": 1,
-                            "filaments": [1], "subtype": "support_blocker", "assemble_index": [i],
-                            "pos_x": [0.0], "pos_y": [0.0], "pos_z": [0.0]})
-    plate = {"plate_name": slug, "need_arrange": True, "objects": objects}
+                            "filaments": [1], "subtype": "support_blocker", "assemble_index": [i], **at})
+    plate = {"plate_name": slug, "need_arrange": not centre, "objects": objects}
     if a.nozzle == "right":
         # Without a manual map the slicer puts the one filament on the left nozzle.
         plate["plate_params"] = {"filament_map_mode": "Manual", "filament_map": "2"}
@@ -104,7 +111,9 @@ failed = []
 with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     machine = tmp / "machine.json"
-    machine.write_text(json.dumps(flat(studio, "machine", a.machine)))
+    preset = flat(studio, "machine", a.machine)
+    bed = preset["printable_area"]
+    machine.write_text(json.dumps(preset))
     proc = tmp / "process.json"
     proc.write_text(json.dumps(flat(studio, "process", a.process,
                                     {"curr_bed_type": a.bed, **spec.get("process", {})},
@@ -113,7 +122,7 @@ with tempfile.TemporaryDirectory() as tmp:
         fil = tmp / f"{material}.json"
         fil.write_text(json.dumps(flat(studio, "filament", FILAMENTS[material])))
         name = f"{slug}-{material}.gcode.3mf"
-        if blockers or a.nozzle == "right":
+        if blockers or centre or a.nozzle == "right":
             assemble_list(tmp / "assemble.json")
             source = ["--load-assemble-list", str(tmp / "assemble.json")]
         else:
