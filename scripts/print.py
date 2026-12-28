@@ -188,7 +188,7 @@ check_idle()
 if stale():
     print(f"slicing {slug}: plate missing or older than its parts")
     # only this material, so other materials' plates keep the nozzle they were sliced for
-    cmd = [sys.executable, str(root / "scripts/slice.py"), "--project", slug, "--material", a.material]
+    cmd = [sys.executable, str(root / "scripts/slice.py"), "--project", str(project), "--material", a.material]
     if own_script:
         cmd = [sys.executable, str(project / "colour_plate.py"), "--plate", a.material]
     elif plate.exists() and [side for _, side, _ in sliced_filaments(plate)[0]] == ["right"]:

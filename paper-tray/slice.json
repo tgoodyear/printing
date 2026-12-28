@@ -1,0 +1,13 @@
+{
+  "materials": ["pla", "petg", "silk"],
+  "parts": ["tray"],
+  "centre": true,
+  "process": {
+    "brim_type": "outer_only",
+    "brim_width": "5",
+    "enable_support": "0",
+    "layer_height": "0.24",
+    "sparse_infill_density": "15%",
+    "wall_loops": "2"
+  }
+}
