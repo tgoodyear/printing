@@ -51,6 +51,8 @@ def layers(lines):
             height = float(line.split(":")[1])
         elif line.startswith("; FEATURE:"):
             feature = line.split(":")[1].strip()
+        elif line.startswith("M82"):
+            raise ValueError("this G-code uses absolute extrusion (M82); only relative (M83) is read")
         elif line[:3] in ("G0 ", "G1 ", "G2 ", "G3 "):
             w = {k: float(v) for k, v in WORD.findall(line.split(";")[0])}
             nx, ny = w.get("X", x), w.get("Y", y)

@@ -68,6 +68,8 @@ class Air(unittest.TestCase):
     def test_refuses_what_it_cannot_read(self):
         with self.assertRaises(ValueError):
             in_the_air(["G1 X10 Y10 E1\n"])
+        with self.assertRaises(ValueError):
+            in_the_air(["M82\n", *layer(.2, *box(50, 50, 90, 90))])
 
     def test_loose_wall_close_to_another_one(self):
         # 4 mm from a wall that stands, but not joined to it
