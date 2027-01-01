@@ -3,7 +3,7 @@
     python scripts/air.py --plate tile-tray/sliced/tile-tray-pla.gcode.3mf
 
 It reads the plate's G-code layer by layer and looks at every piece of wall with nothing under
-it: no plastic in the layer below and no support. A wall may cross a gap, or lean out a little,
+it: no plastic that reaches up to it and no support. A wall may cross a gap, or lean out a little,
 as long as it is joined to something that holds it and doesn't reach far from there. The distance
 is from the loose wall to the nearest held plastic that the same layer joins it to, so a bridge is
 measured from its middle to either end. A piece farther than --reach is reported, with its height
@@ -28,6 +28,8 @@ import numpy as np
 from scipy import ndimage
 
 CELL = 0.4                                  # mm, about one line
+TOUCH = 0.05                                # mm of height between layers that still touch
+GAP = 0.35                                  # mm a support may stop below what it holds
 WALLS = {"Outer wall", "Inner wall", "Overhang wall"}
 SUPPORTS = {"Support", "Support interface", "Support transition"}
 SKIP = {"Custom", "Prime tower", "Skirt", "Flush", ""}
@@ -35,14 +37,18 @@ WORD = re.compile(r"([XYIJE])(-?\d*\.?\d+)")
 
 
 def layers(lines):
-    """(z, walls, other plastic, supports) per layer, each a list of (x0, y0, x1, y1)."""
+    """(z, height, walls, other plastic, supports) per layer, each of the last three a list of (x0, y0, x1, y1)."""
     x = y = 0.0
-    z, feature, now = None, "", ([], [], [])
+    z, height, feature, now = None, None, "", ([], [], [])
     for line in lines:
         if line.startswith("; Z_HEIGHT:"):
-            if z is not None and any(now):
-                yield (z, *now)
-            z, now = float(line.split(":")[1]), ([], [], [])
+            new = float(line.split(":")[1])
+            if new != z:
+                if any(now):
+                    yield (z, height, *now)
+                z, height, now = new, None, ([], [], [])
+        elif line.startswith("; LAYER_HEIGHT:") and height is None:  # later ones in a layer are bridges' line heights
+            height = float(line.split(":")[1])
         elif line.startswith("; FEATURE:"):
             feature = line.split(":")[1].strip()
         elif line[:3] in ("G0 ", "G1 ", "G2 ", "G3 "):
@@ -50,13 +56,13 @@ def layers(lines):
             nx, ny = w.get("X", x), w.get("Y", y)
             # An arc that ends where it starts is a full circle.
             moves = (nx, ny) != (x, y) or (line[1] in "23" and ("I" in w or "J" in w))
-            if z is not None and w.get("E", 0) > 0 and feature not in SKIP and moves:
+            if height is not None and w.get("E", 0) > 0 and feature not in SKIP and moves:
                 into = now[0] if feature in WALLS else now[2] if feature in SUPPORTS else now[1]
                 points = arc(x, y, nx, ny, w, line[1] == "2") if line[1] in "23" else [(x, y), (nx, ny)]
                 into.extend((*p, *q) for p, q in zip(points, points[1:]))
             x, y = nx, ny
-    if z is not None and any(now):
-        yield (z, *now)
+    if any(now):
+        yield (z, height, *now)
 
 
 def arc(x, y, nx, ny, w, clockwise):
@@ -111,13 +117,18 @@ def in_the_air(lines, reach=8.0, lean=0.6, least=3.0, speck=4.0, bed=260.0):
     size = int(bed / CELL)
     near = ndimage.generate_binary_structure(2, 2)
     step = max(1, round(lean / CELL))
-    found, below, props, last = [], None, None, None
-    for z, walls, other, supports in layers(lines):
-        wall = draw(walls, size)
+    found, recent = [], []
+    for z, height, walls, other, supports in layers(lines):
+        wall, propped = draw(walls, size), draw(supports, size)
         plastic = wall | draw(other, size)
-        if below is not None:
-            # A support stops a layer short of what it holds, so it counts from two layers down too.
-            held = ndimage.binary_dilation(below | props, near, step)
+        under = z - height
+        # Only what reaches up to this layer holds it. A support may stop up to GAP short, to come off easily.
+        recent = [(top, solid, prop) for top, solid, prop in recent if top > under - GAP]
+        if under > TOUCH:  # anything lower lies on the bed
+            held = np.zeros((size, size), bool)
+            for top, solid, prop in recent:
+                held |= prop | solid if top > under - TOUCH else prop
+            held = ndimage.binary_dilation(held, near, step)
             loose = wall & ~held
             if loose.any():
                 away, beside = distance(plastic, held, loose)
@@ -133,9 +144,9 @@ def in_the_air(lines, reach=8.0, lean=0.6, least=3.0, speck=4.0, bed=260.0):
                         if len(xs) * CELL >= least:
                             box = tuple(round(float(v) * CELL) for v in (xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
                             found.append((z, float(away[piece].max()), box))
-        propped = draw(supports, size)
-        props = propped if last is None else propped | last
-        last, below = propped, plastic | propped
+        recent.append((z, plastic, propped))
+    if not recent:
+        raise ValueError("no layers found; is this G-code from Bambu Studio?")
     return found
 
 

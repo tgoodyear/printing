@@ -9,7 +9,7 @@ from air import in_the_air
 
 def layer(z, *walls, feature="Outer wall"):
     """One layer of straight walls, each (x0, y0, x1, y1), as Bambu Studio writes them."""
-    out = [f"; Z_HEIGHT: {z:.2f}\n", f"; FEATURE: {feature}\n"]
+    out = [f"; Z_HEIGHT: {z:.2f}\n", "; LAYER_HEIGHT: 0.2\n", f"; FEATURE: {feature}\n"]
     for x0, y0, x1, y1 in walls:
         out += [f"G1 X{x0} Y{y0} F9000\n", f"G1 X{x1} Y{y1} E1\n"]
     return out
@@ -53,6 +53,21 @@ class Air(unittest.TestCase):
         lines = (layer(.2, *floor) + layer(.2, far, feature="Support")[1:] + layer(.4, *floor) + layer(.6, *floor, far))
         self.assertEqual(in_the_air(lines), [])
         self.assertEqual(len(in_the_air(layer(.2, *floor) + layer(.4, *floor) + layer(.6, *floor, far))), 1)
+
+    def test_gap_in_height(self):
+        # the same walls again, but 0.8 mm above the last ones
+        floor = box(50, 50, 90, 90)
+        self.assertEqual(len(in_the_air(layer(.2, *floor) + layer(1.2, *floor))), 1)
+        self.assertEqual(len(in_the_air(layer(1.2, *floor))), 1)
+
+    def test_bridge_line_height_is_not_the_layers(self):
+        floor = box(50, 50, 90, 90)
+        lines = layer(.2, *floor) + layer(.4, *floor) + ["; LAYER_HEIGHT: 0.4\n"] + layer(.6, *floor)
+        self.assertEqual(in_the_air(lines), [])
+
+    def test_refuses_what_it_cannot_read(self):
+        with self.assertRaises(ValueError):
+            in_the_air(["G1 X10 Y10 E1\n"])
 
     def test_loose_wall_close_to_another_one(self):
         # 4 mm from a wall that stands, but not joined to it
