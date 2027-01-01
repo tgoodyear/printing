@@ -38,7 +38,7 @@ The slicer says 320 g and 8 h 1 min in PLA Pure, or 320 g and 6 h 17 min in PETG
 
 The tile sizes are nominal ones, not measured.
 
-The first print was stopped at layer 10 of 279. Its gaps went right up to the outside walls, and the foot's chamfer is nearly as deep as those walls are thick, so beside a gap the wall stood on 0.1 mm. The slicer left that out of the first layer and started the front right corner in mid-air, where it tangled. The ledge of floor is the fix, and that version hasn't been printed yet.
+The first print was stopped at layer 10 of 279. Its gaps went right up to the outside walls, and the foot's chamfer is nearly as deep as those walls are thick, so beside a gap the wall stood on 0.1 mm. The slicer left that 0.1 mm strip out of the first layer and started the front right corner in mid-air, where it tangled. Bambu Studio warned about floating regions, but `scripts/slice.py` didn't show its warnings then. The ledge of floor is the fix, and that version hasn't been printed yet.
 
 `build.py` stops if two pockets come closer than `--wall`, if a tile doesn't have its full space, if stacked trays run into each other, if the tray doesn't fit the bed, or if anything starts in mid-air: it cuts the tray into layers, and each one must stand on the one below.
 

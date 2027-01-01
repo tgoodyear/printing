@@ -141,6 +141,10 @@ with tempfile.TemporaryDirectory() as tmp:
             failed.append(name)
             print(f"FAIL {name}: {summary.get('error_string', f'exit {r.returncode}')}")
         else:
-            print(f"ok   {name} ({len(names)} parts: {', '.join(names)})")
+            # The slicer exits 0 on these too, for example when a part has floating regions.
+            warnings = [w for w in (s.get("warning_message") for s in summary.get("sliced_plates", [])) if w]
+            print(f"{'WARN' if warnings else 'ok  '} {name} ({len(names)} parts: {', '.join(names)})")
+            for w in warnings:
+                print("     the slicer says: " + " ".join(w.split()))
 if failed:
     sys.exit(1)

@@ -6,11 +6,12 @@ It reads the plate's G-code layer by layer and looks at every piece of wall with
 it: no plastic in the layer below and no support. A wall may cross a gap, or lean out a little,
 as long as it is close to something that holds it. The distance that counts is from the loose
 piece to the nearest held plastic in the same layer, so a bridge is measured from its middle to
-either end, and a piece that starts on its own is measured to the next thing on the plate. More
-than --reach of that is reported, with the height and the place on the bed.
+either end, and a piece that starts on its own is measured to the next thing on the plate. A piece
+farther than --reach is reported, with its height and place on the bed.
 
-The slicer doesn't warn about this, and neither does a check on how far faces lean: a wall can
-lean by no more than 45 degrees and still start from an edge too thin to print.
+Bambu Studio can warn that a part has floating regions, but not where or how far they reach. A
+check on how far faces lean isn't enough either: a wall can lean by no more than 45 degrees and
+still start from an edge too thin to print.
 
 print.py runs this before it sends a plate. Exit 0: nothing found. Exit 1: something starts in
 mid-air.
