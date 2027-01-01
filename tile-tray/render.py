@@ -29,7 +29,7 @@ def tiles(counts):
     for (name, shape), n, first in zip(build.TILES.items(), counts, range(9)):
         for i in range(n):
             t = build.grow(build.flat(shape), -.3).extrude(a.thick - .4)
-            t = t.translate((-build.S / 2, -build.S / 2, build.a.floor + .05 + i * a.thick)).to_mesh()
+            t = t.translate((-build.W / 2, -build.D / 2, build.a.floor + .05 + i * a.thick)).to_mesh()
             parts.append((trimesh.Trimesh(t.vert_properties[:, :3], t.tri_verts), COLOURS[(first + n - 1 - i) % 7], .6))
     return parts
 
@@ -39,7 +39,7 @@ for i, colour in enumerate(("#2456c9", "#e23b2e", "#f5cf1d")):
     m = tray.copy()
     m.apply_translation((0, 0, i * build.H))
     stack.append((m, colour, .2))
-views = [([(tray, "#f5cf1d", .2)] + tiles((7, 9, 8, 8, 7, 6)), (-84, 56), 720, (0, -6, 20)),
+views = [([(tray, "#f5cf1d", .2)] + tiles((7, 9, 8, 6, 8)), (-84, 56), 720, (0, -6, 20)),
          (stack, (-50, 24), 860, (0, 0, 95))]
 
 pl = pv.Plotter(shape=(1, 2), window_size=(2400, 1200), off_screen=True, border=False)

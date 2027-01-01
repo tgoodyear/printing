@@ -1,15 +1,17 @@
-"""Stacking tray for magnetic tiles: six pockets for five shapes, on a 3 inch grid.
+"""Stacking tray for magnetic tiles: five pockets for five shapes, on a 3 inch grid.
 
-The tray is one part and prints as it stands, with no supports. Every pocket has an edge on
-an outside wall, with a slot there for lifting the tiles out. The floor is cut back under
-each slot, so a finger reaches the bottom tile.
+The tray is one part and prints as it stands, with no supports. The layout is the smallest
+rectangle found for the five shapes: the right triangle lies with its long side along the big
+square, and the tall triangle fills the corner that leaves.
+
+Every pocket has a slot for lifting the tiles out, with the floor cut back under it so a finger
+reaches the bottom tile. Three pockets have theirs in an outside wall. The other two open into
+the wells between the pockets, and the outside wall is open there too.
 
 Trays stack: a sloped lip along the outside walls goes round the chamfered foot of the tray
-above, which centres it. The plastic left between the pockets is opened up into wells.
+above, which centres it.
 
-The layout is for a 256 mm bed. x and y start at the front left corner of the big square tile.
-
-All sizes in mm. Run:
+x and y start at the front left corner of the big square tile. All sizes in mm. Run:
 
     python build.py --out-dir out
 """
@@ -33,34 +35,39 @@ a = p.parse_args()
 
 IN = 25.4
 U = 3 * IN                                  # the side every tile shares
-S = 242.2                                   # the square all the tiles sit in
+LONG = 5.7 * IN                             # the tall triangle's long sides, and the angle between them
+TIP = 2 * asin(U / 2 / LONG)
+EQUAL = U * sqrt(3) / 2                     # heights of the other two triangles, off their long sides
+RIGHT = U / sqrt(2)
+NEXT = 2 * U + 5.4                          # where the tiles beyond the big square start
+W, D = NEXT + RIGHT, NEXT + U               # the rectangle all the tiles sit in
 H = a.floor + a.clear
 EDGE = a.room + a.outer                     # from the outermost tiles to the outside of the tray
 LIP, LIP_BASE = 1.7, 2.6                    # the lip's height, and its width where it meets the wall
-LONG = 5.7 * IN                             # the tall triangle's long sides, and the angle between them
-TIP = 2 * asin(U / 2 / LONG)
-EQUAL = U * sqrt(3) / 2
 
 
 def box(x, y, w, d):
     return [(x, y), (x + w, y), (x + w, y + d), (x, y + d)]
 
 
+Y = NEXT + 5                                # the equal-sided triangle's flat side
 TILES = {
     "large square": box(0, 0, 2 * U, 2 * U),
-    "small square on the left": box(0, S - U, U, U),
-    "small square on the right": box(S - U, S - U, U, U),
-    "right triangle": [(83, S), (83 + U, S - U), (83 + U, S)],
-    "equal-sided triangle": [(160, 0), (160 + U, 0), (160 + U / 2, EQUAL)],
-    "tall triangle": [(S, 6), (S, 6 + LONG), (S - LONG * sin(TIP), 6 + LONG * cos(TIP))],
+    "small square": box(0, NEXT, U, U),
+    "equal-sided triangle": [(U + 5.4, Y), (2 * U + 5.4, Y), (1.5 * U + 5.4, Y + EQUAL)],
+    "tall triangle": [(W, D - LONG), (W, D), (W - LONG * sin(TIP), D - LONG * (1 - cos(TIP)))],
+    "right triangle": [(NEXT, 0), (W, RIGHT), (NEXT, 2 * RIGHT)],
 }
-# outside wall, middle of the slot along that wall, slot width, how far the floor is cut back
+FRONT, RIGHT_WALL, BACK, LEFT = 0, 90, 180, -90
+# where the slot starts, the way it faces, its width, how far it goes in, and how far the floor is cut back
 SLOTS = [
-    ("left", U, 70, 24), ("front", U, 70, 24),                  # large square
-    ("left", S - U / 2, 40, 18), ("right", S - U / 2, 40, 18),  # small squares
-    ("back", 83 + U - 30, 36, 13),                              # right triangle
-    ("front", 160 + U / 2, 40, 18),                             # equal-sided triangle
-    ("right", 6 + LONG / 2, 50, 18),                            # tall triangle
+    ((-EDGE, U), LEFT, 70, EDGE, 24), ((U, -EDGE), FRONT, 70, EDGE, 24),            # large square
+    ((-EDGE, NEXT + U / 2), LEFT, 40, EDGE, 18),                                    # small square
+    ((W + EDGE, D - LONG / 2), RIGHT_WALL, 50, EDGE, 18),                           # tall triangle
+    ((U + 5.4 + U / 4 - 7, Y + EQUAL / 2 + 4), -120, 30, 9, 20),                    # equal-sided, from its well
+    ((U + 18, D + EDGE), BACK, 26, EDGE, 0),                                        # and that well's outside wall
+    ((NEXT + RIGHT / 2 + 5, RIGHT / 2 - 5), 45, 30, 9, 20),                         # right triangle, from its well
+    ((W - 21, -EDGE), FRONT, 26, EDGE, 0),                                          # and that well's outside wall
 ]
 
 
@@ -75,30 +82,23 @@ def grow(shape, by):
 def outline(inset=0.0):
     """The tray from above, with rounded corners."""
     r = 7.0
-    return grow(flat(box(r - EDGE, r - EDGE, S + 2 * (EDGE - r), S + 2 * (EDGE - r))), r - inset)
+    return grow(flat(box(r - EDGE, r - EDGE, W + 2 * (EDGE - r), D + 2 * (EDGE - r))), r - inset)
 
 
-def on_wall(shape, wall):
-    """Move a shape drawn at the front wall, with x along it and y inwards from its outside face."""
-    if wall == "front":
-        return shape.translate((0, -EDGE, 0))
-    if wall == "back":
-        return shape.mirror((0, 1, 0)).translate((0, S + EDGE, 0))
-    shape = shape.mirror((1, -1, 0)).translate((-EDGE, 0, 0))       # swaps x and y
-    return shape if wall == "left" else shape.mirror((1, 0, 0)).translate((S, 0, 0))
-
-
-def slot(wall, middle, width, back):
-    """An opening down to the floor with rounded shoulders, and the cut in the floor below it."""
+def slot(start, turn, width, far, back):
+    """An opening down to the floor with rounded shoulders, and the cut in the floor below it.
+    Drawn at the front wall, with x along the wall and y inwards, then turned to face its own way."""
     r, top = 8.0, H + LIP
     sides = [flat(box(s * (width / 2 + 50) - 50, -60, 100, top + 60)) for s in (-1, 1)]
     sides = sides[0] + sides[1]
     sides = grow(grow(sides, -r), r)
     gap = flat(box(-width / 2 - r - 1, a.floor, width + 2 * r + 2, top)) - sides
-    gap = gap.extrude(EDGE + 1).rotate((90, 0, 0)).translate((middle, EDGE, 0))
-    nail = grow(grow(flat(box(-width / 2, -40, width, 40 + back)), -9), 9)
-    nail = nail.extrude(a.floor + 2).translate((middle, 0, -1))
-    return on_wall(gap + nail, wall)
+    cut = gap.extrude(far + 1).rotate((90, 0, 0)).translate((0, far, 0))
+    nail = flat(box(-width / 2, -1, width, 1 + far))
+    if back:
+        nail = grow(grow(flat(box(-width / 2, -40, width, 40 + back)), -9), 9) ^ flat(box(-width, -1, 2 * width, 99))
+    cut += nail.extrude(a.floor + 2).translate((0, 0, -1))
+    return cut.rotate((0, 0, turn)).translate((*start, 0))
 
 
 def tray():
@@ -122,8 +122,8 @@ def tray():
     m += rim
     m -= taken.extrude(H + 9).translate((0, 0, a.floor))
     m -= wells.extrude(H + 9).translate((0, 0, -1))
-    for wall, middle, width, back in SLOTS:
-        m -= slot(wall, middle, width, back)
+    for cut in SLOTS:
+        m -= slot(*cut)
     return m
 
 
