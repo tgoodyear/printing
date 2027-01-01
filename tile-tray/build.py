@@ -1,4 +1,4 @@
-"""Stacking tray for magnetic tiles: one pocket for each of seven shapes, on a 3 inch grid.
+"""Stacking tray for magnetic tiles: six pockets for five shapes, on a 3 inch grid.
 
 The tray is one part and prints as it stands, with no supports. Every pocket has an edge on
 an outside wall, with a slot there for lifting the tiles out. The floor is cut back under
@@ -14,7 +14,7 @@ All sizes in mm. Run:
     python build.py --out-dir out
 """
 import argparse
-from math import sqrt
+from math import asin, cos, sin, sqrt
 from pathlib import Path
 
 import trimesh
@@ -37,7 +37,8 @@ S = 242.2                                   # the square all the tiles sit in
 H = a.floor + a.clear
 EDGE = a.room + a.outer                     # from the outermost tiles to the outside of the tray
 LIP, LIP_BASE = 1.7, 2.6                    # the lip's height, and its width where it meets the wall
-TALL = sqrt((5.7 * IN) ** 2 - (U / 2) ** 2)
+LONG = 5.7 * IN                             # the tall triangle's long sides, and the angle between them
+TIP = 2 * asin(U / 2 / LONG)
 EQUAL = U * sqrt(3) / 2
 
 
@@ -47,19 +48,19 @@ def box(x, y, w, d):
 
 TILES = {
     "large square": box(0, 0, 2 * U, 2 * U),
-    "rectangle": box(S - U, 0, U, U / 2),
-    "small square": box(S - U, 45, U, U),
-    "tall triangle": [(S, 134), (S, 134 + U), (S - TALL, 134 + U / 2)],
-    "mini square": box(150, S - U / 2, U / 2, U / 2),
-    "equal-sided triangle": [(57, S), (57 + U / 2, S - EQUAL), (57 + U, S)],
-    "right triangle": [(0, 158.4), (U, 158.4), (0, 158.4 + U)],
+    "small square on the left": box(0, S - U, U, U),
+    "small square on the right": box(S - U, S - U, U, U),
+    "right triangle": [(83, S), (83 + U, S - U), (83 + U, S)],
+    "equal-sided triangle": [(160, 0), (160 + U, 0), (160 + U / 2, EQUAL)],
+    "tall triangle": [(S, 6), (S, 6 + LONG), (S - LONG * sin(TIP), 6 + LONG * cos(TIP))],
 }
-# pocket, outside wall, middle of the slot along that wall, slot width, how far the floor is cut back
+# outside wall, middle of the slot along that wall, slot width, how far the floor is cut back
 SLOTS = [
-    ("large square", "left", U, 70, 24), ("large square", "front", U, 70, 24),
-    ("rectangle", "front", S - U / 2, 40, 13), ("small square", "right", 45 + U / 2, 40, 18),
-    ("tall triangle", "right", 134 + U / 2, 40, 18), ("mini square", "back", 150 + U / 4, 24, 13),
-    ("equal-sided triangle", "back", 57 + U / 2, 40, 18), ("right triangle", "left", 158.4 + 30, 36, 13),
+    ("left", U, 70, 24), ("front", U, 70, 24),                  # large square
+    ("left", S - U / 2, 40, 18), ("right", S - U / 2, 40, 18),  # small squares
+    ("back", 83 + U - 30, 36, 13),                              # right triangle
+    ("front", 160 + U / 2, 40, 18),                             # equal-sided triangle
+    ("right", 6 + LONG / 2, 50, 18),                            # tall triangle
 ]
 
 
@@ -121,7 +122,7 @@ def tray():
     m += rim
     m -= taken.extrude(H + 9).translate((0, 0, a.floor))
     m -= wells.extrude(H + 9).translate((0, 0, -1))
-    for _, wall, middle, width, back in SLOTS:
+    for wall, middle, width, back in SLOTS:
         m -= slot(wall, middle, width, back)
     return m
 

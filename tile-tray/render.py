@@ -39,7 +39,7 @@ for i, colour in enumerate(("#2456c9", "#e23b2e", "#f5cf1d")):
     m = tray.copy()
     m.apply_translation((0, 0, i * build.H))
     stack.append((m, colour, .2))
-views = [([(tray, "#f5cf1d", .2)] + tiles((7, 9, 8, 6, 9, 7, 8)), (-84, 56), 720, (0, -6, 20)),
+views = [([(tray, "#f5cf1d", .2)] + tiles((7, 9, 8, 8, 7, 6)), (-84, 56), 720, (0, -6, 20)),
          (stack, (-50, 24), 860, (0, 0, 95))]
 
 pl = pv.Plotter(shape=(1, 2), window_size=(2400, 1200), off_screen=True, border=False)
