@@ -8,6 +8,10 @@ Every pocket has a slot for lifting the tiles out, with the floor cut back under
 reaches the bottom tile. Three pockets have theirs in an outside wall. The other two open into
 the wells between the pockets, and the outside wall is open there too.
 
+The wells go right through, except for a ledge of floor along the outside walls. The foot of the
+tray is chamfered by nearly the thickness of a wall, so a wall without that ledge would start in
+mid-air.
+
 Trays stack: a sloped lip along the outside walls goes round the chamfered foot of the tray
 above, which centres it.
 
@@ -29,6 +33,7 @@ p.add_argument("--room", type=float, default=1.5, help="space round each tile")
 p.add_argument("--floor", type=float, default=3.2, help="thickness of the floor")
 p.add_argument("--wall", type=float, default=2.4, help="thinnest wall allowed between two pockets")
 p.add_argument("--outer", type=float, default=3.0, help="thickness of the outside walls")
+p.add_argument("--ledge", type=float, default=6.0, help="floor kept inside the outside walls where a well meets them")
 p.add_argument("--fit", type=float, default=0.3, help="gap between the lip and the foot of the tray above")
 p.add_argument("--bed", type=float, default=256.0, help="the printer's bed, to check that it fits")
 a = p.parse_args()
@@ -121,10 +126,25 @@ def tray():
                                 outline(LIP_BASE - LIP).extrude(.01).translate((0, 0, H + LIP))])
     m += rim
     m -= taken.extrude(H + 9).translate((0, 0, a.floor))
-    m -= wells.extrude(H + 9).translate((0, 0, -1))
+    m -= wells.extrude(H + 9).translate((0, 0, a.floor))
+    m -= (wells ^ outline(a.outer + a.ledge)).extrude(H + 9).translate((0, 0, -1))
     for cut in SLOTS:
         m -= slot(*cut)
     return m
+
+
+def in_the_air(t, layer=0.24, line=0.8):
+    """The first height where something starts with nothing under it, or None.
+    Parts of a layer thinner than `line` don't count as something to stand on."""
+    under, z = None, layer / 2
+    while z < H + LIP:
+        here = grow(grow(t.slice(z), -line / 2), line / 2)
+        if under is not None:
+            loose = t.slice(z) - grow(under, layer + line / 2)
+            if loose.area() > .5:
+                return z, loose
+        under, z = here, z + layer
+    return None
 
 
 if __name__ == "__main__":
@@ -138,6 +158,9 @@ if __name__ == "__main__":
     for n, shape in TILES.items():
         if (t ^ grow(flat(shape), a.room - .02).extrude(H).translate((0, 0, a.floor + .01))).volume() > .01:
             raise SystemExit(f"the {n} doesn't have {a.room:g} mm round it")
+    air = in_the_air(t)
+    if air:
+        raise SystemExit(f"{air[1].area():.1f} mm2 starts in mid-air at {air[0]:.2f} mm, within {[round(v, 1) for v in air[1].bounds()]}")
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     q = t.translate((-(x0 + x1) / 2, -(y0 + y1) / 2, 0)).to_mesh()

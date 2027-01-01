@@ -28,6 +28,7 @@ import time
 import zipfile
 from pathlib import Path
 
+from air import describe, in_the_air, plate_lines
 from bambu import Printer, access_code, add_printer_args, check_printer_args, insecure_tls
 
 p = argparse.ArgumentParser()
@@ -41,6 +42,7 @@ p.add_argument("--slots", help="for a plate using several filaments: one source 
 p.add_argument("--remote-dir", default="", help="folder on the printer's storage to upload into, e.g. cache")
 p.add_argument("--status", action="store_true", help="show the printer's state and AMS trays, then stop")
 p.add_argument("--no-start", action="store_true", help="upload the plate but don't start it")
+p.add_argument("--allow-air", action="store_true", help="send the plate even if scripts/air.py finds walls that start in mid-air")
 p.add_argument("--timelapse", action="store_true")
 p.add_argument("--no-bed-leveling", action="store_true")
 a = p.parse_args()
@@ -197,6 +199,13 @@ if stale():
 
 fils, md5 = sliced_filaments(plate)
 print("plate sliced for: " + ", ".join(f"filament {i} {kind} on the {side} nozzle" for i, side, kind in fils))
+loose = in_the_air(plate_lines(plate))
+if loose:
+    print(f"walls start in mid-air:\n{describe(loose)}")
+    if not a.allow_air:
+        pr.close()
+        sys.exit("not sending. Look at those places in the sliced plate, and fix the part or add supports; "
+                 "--allow-air sends it anyway")
 sources = a.slots.split(",") if a.slots else ["ext" if a.external else a.slot]
 if not a.no_start:  # an upload alone picks no sources
     if len(fils) > 1 and not a.slots:

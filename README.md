@@ -69,7 +69,7 @@ Models are built in Python with [manifold3d](https://github.com/elalish/manifold
 - **Other flags:** `--status` shows the printer's state and loaded trays without sending anything. `--no-start` uploads only. `--remote-dir` uploads into a folder on the drive. `--printer` is the printer's host name or address: pass it or set `BAMBU_PRINTER`, or the script exits. The serial number is read from the printer's certificate; `--serial` or `BAMBU_SERIAL` overrides it. `--timelapse` and `--no-bed-leveling` set those print options.
 - **Requirement:** `pip install -r requirements.txt` (for `paho-mqtt`).
 
-It refuses to send while the printer is busy, and waits until the printer reports the job as started.
+It refuses to send while the printer is busy, or if `scripts/air.py` finds a wall that starts in mid-air (see [Checks](#checks)); `--allow-air` sends such a plate anyway. It waits until the printer reports the job as started.
 
 To print from Bambu Studio instead, open the sliced file, pick the printer, and click Print plate, or Send to put it on the printer's storage. If it opens on Prepare, click Slice plate first. The job then shows in Bambu Handy's history for reprinting.
 
@@ -106,7 +106,9 @@ python scripts/watch.py --minutes 60 --photo now.jpg   # the same, for an hour a
 
 ## Checks
 
-`.github/workflows/tests.yml` runs `scripts/check_parts.py` for every project with a `build.py`. A run fails if any part is not watertight or not in one piece, or if a committed STL no longer matches its source. A print-in-place part, printed as several separate bodies already fitted together, is listed under `print_in_place` in its project's `slice.json` with its number of bodies, and is checked for that number instead. After changing a `build.py`, rebuild its `out/` and commit the STLs with it. It also runs the tests for `watch.py` (`python -m unittest discover -s scripts`), which need no printer.
+`.github/workflows/tests.yml` runs `scripts/check_parts.py` for every project with a `build.py`. A run fails if any part is not watertight or not in one piece, or if a committed STL no longer matches its source. A print-in-place part, printed as several separate bodies already fitted together, is listed under `print_in_place` in its project's `slice.json` with its number of bodies, and is checked for that number instead. After changing a `build.py`, rebuild its `out/` and commit the STLs with it. It also runs the scripts' own tests (`python -m unittest discover -s scripts`), which need no printer.
+
+`scripts/air.py --plate <file>.gcode.3mf` reads a sliced plate layer by layer and reports every wall with nothing under it, no plastic and no support, that is more than 8 mm (`--reach`) from plastic that is held. `print.py` runs it before sending. Bambu Studio's command line gave no warning about the first tile tray, whose corner was printed in mid-air, and a check on how far its faces lean would have passed it too. Run on the 39 plates we had, it reported that one and no other.
 
 The same workflow runs `scripts/escape.py` on every project (it needs `requirements-test.txt`). For each part, and each neighbour within 3 mm of it, a motion planner ([OMPL](https://ompl.kavrakilab.org)) holds the neighbour still and looks for any combination of sliding and turning that takes the part right away. It tries straight lines and two-move paths first (a planet slides into the middle of its ring, then lifts out), then plans. The part may push up to a set distance into the neighbour, which stands in for the plastic bending; that distance is raised until the part gets out. A part passes if at least one neighbour, on its own, holds it to 1 mm (`--need`). That is stricter than holding it in place among all its neighbours: a part caged by several loose parts together gets out once they shift. A project whose `slice.json` has a `"retired"` note, a design kept for the record that is known to come apart, is skipped.
 
