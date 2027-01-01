@@ -35,7 +35,7 @@ class Air(unittest.TestCase):
         self.assertEqual(len(found), 1)
         z, away, where = found[0]
         self.assertAlmostEqual(z, .6)
-        self.assertGreater(away, 25)
+        self.assertEqual(away, float("inf"))
         self.assertEqual((where[1], where[3]), (60, 100))
 
     def test_wall_held_at_one_end_only(self):
@@ -53,6 +53,34 @@ class Air(unittest.TestCase):
         lines = (layer(.2, *floor) + layer(.2, far, feature="Support")[1:] + layer(.4, *floor) + layer(.6, *floor, far))
         self.assertEqual(in_the_air(lines), [])
         self.assertEqual(len(in_the_air(layer(.2, *floor) + layer(.4, *floor) + layer(.6, *floor, far))), 1)
+
+    def test_loose_wall_close_to_another_one(self):
+        # 4 mm from a wall that stands, but not joined to it
+        post = (90, 50, 90, 90)
+        found = in_the_air(stack([post], [post], [post, (94, 60, 94, 80)]))
+        self.assertEqual([away for _, away, _ in found], [float("inf")])
+
+    def test_speck_beside_the_part_is_fine_and_a_far_one_is_not(self):
+        floor = box(50, 50, 90, 90)
+        for x, size, found in ((93, 2, 0), (93, 6, 1), (130, 2, 1)):
+            speck = box(x, 60, x + size, 60 + size)
+            self.assertEqual(len(in_the_air(stack(floor, [*floor, *speck]))), found, (x, size))
+
+    def test_distance_is_to_what_it_is_joined_to(self):
+        # the far end passes 3 mm from a post, but hangs from the floor 40 mm back
+        floor, post = box(50, 50, 90, 90), (130, 73, 130, 90)
+        found = in_the_air(stack([*floor, post], [*floor, post, (90, 70, 130, 70)]))
+        self.assertEqual(len(found), 1)
+        self.assertGreater(found[0][1], 35)
+
+    def test_full_circles(self):
+        floor = box(50, 50, 90, 90)
+        for circle in ("G3 X150 Y70 I-10 J0 E1\n", "G2 I-10 J0 E1\n"):
+            ring = ["G1 X150 Y70 F9000\n", circle]
+            found = in_the_air(layer(.2, *floor) + layer(.4, *floor) + ring)
+            self.assertEqual(len(found), 1, circle)
+            self.assertEqual(found[0][2], (130, 60, 150, 80), circle)
+            self.assertEqual(in_the_air(layer(.2, *floor) + ring + layer(.4, *floor) + ring), [], circle)
 
     def test_arcs_are_followed(self):
         # the same circle twice: drawn as chords it would still match, so lay it over its own square
