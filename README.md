@@ -13,6 +13,7 @@
 | [`cat-ring-holder/`](cat-ring-holder/) | A sleeping cat in a dish whose upright tail holds rings, in one colour or five |
 | [`card-wrestler/`](card-wrestler/) | A cowboy wrestler who holds a gift card, with posable arms and a hat that clicks on |
 | [`paper-tray/`](paper-tray/) | A stacking tray for letter paper that prints standing up, because it's too big to lie on the bed |
+| [`tile-tray/`](tile-tray/) | A stacking tray for magnetic tiles, with a pocket for each of seven shapes |
 | [`unicorn-piggy-bank/`](unicorn-piggy-bank/) | Fixes for a MakerWorld unicorn piggy bank: a bottom cap that binds and stops short, supports in its thread, and sharp edges; made from your own download |
 
 ## Layout
