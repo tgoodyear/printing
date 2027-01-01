@@ -53,6 +53,11 @@ Sizes:
 
 ## The spring
 
+If a full roll holds the pin short, there is an [experimental PETG spring](spring-study/README.md)
+with more preload. Try the [30-gap STL](spring-study/spring-petg-30.stl) with the other three v4 parts.
+It needs about 1 N more force to install in the model and carries higher sustained stress.
+Physical return and creep tests are still pending. The default build and the figures below use the original spring.
+
 A beam model of the spring, from the independent review (14 Dec 2026), gives these forces:
 
 | | Fitted (9 mm squeezed) | At the hard stop (26 mm) |
@@ -79,6 +84,7 @@ The main flags:
 - `--pin-len`, `--pin-d`, `--pin-chamfer`: the pins. Make them smaller if the holes turn out under 8 mm across or under 10 mm deep.
 - `--travel`: plunger stroke. With one pin in its hole, squeezing by the stroke has to bring the other pin's tip clear of its arm. The plunger is made long enough to stop 2 mm past it.
 - `--preload`: how far the roller is squeezed once fitted.
+- `--spring-profile petg-30`: use the experimental PETG spring. The default is `v4`. Explicit pitch and squeeze flags override either profile.
 - `--spring-pitch`, `--spring-squeeze`: spacing of the spring's beams, and how much longer it is than its room at rest.
 - `--fit`: radial play of the plunger in the bore and in the cap's lip.
 - `--thread-fit`: radial play in the cap's thread. It allows for the first layer spreading on the body's thread, which prints at the bottom.
