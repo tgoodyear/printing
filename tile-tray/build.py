@@ -24,7 +24,7 @@ from manifold3d import CrossSection, JoinType, Manifold
 
 p = argparse.ArgumentParser()
 p.add_argument("--out-dir", required=True)
-p.add_argument("--clear", type=float, default=62.0, help="depth of the pockets: 62 takes ten tiles 6 mm thick")
+p.add_argument("--clear", type=float, default=62.0, help="depth of the pockets: 7.5 a tile plus 2, so 62 takes eight")
 p.add_argument("--room", type=float, default=1.5, help="space round each tile")
 p.add_argument("--floor", type=float, default=3.2, help="thickness of the floor")
 p.add_argument("--wall", type=float, default=2.4, help="thinnest wall allowed between two pockets")

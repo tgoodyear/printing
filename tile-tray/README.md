@@ -4,7 +4,7 @@ A stacking tray for magnetic tiles on a 3 inch grid, such as Magna-Tiles and Pic
 
 ![A tray with tiles in all five pockets, and three trays stacked](renders/tile-tray.png)
 
-A tray is 220.7 × 243 × 66.9 mm, and stacked trays sit 65.2 mm apart. The pockets are 62 mm deep, which takes ten tiles if they're 6 mm thick.
+A tray is 220.7 × 243 × 66.9 mm, and stacked trays sit 65.2 mm apart. The pockets are 62 mm deep, which takes eight tiles at 7.5 mm each with 2 mm to spare.
 
 | Pocket | Tile it was drawn for |
 |---|---|
@@ -40,10 +40,10 @@ Not printed yet, and the tile sizes are nominal ones, not measured.
 
 `build.py` stops if two pockets come closer than `--wall`, if a tile doesn't have its full space, if stacked trays run into each other, or if the tray doesn't fit the bed. It doesn't check overhangs, but no face of this tray leans out more than 45° from vertical.
 
-To try the fit first, build a tray with pockets one tile deep. It has the same outline, pocket layout, lip and foot, and the slicer says 130 g and 3 h 18 min in PLA Pure:
+To try the fit first, build a tray with pockets one tile deep. It has the same outline, pocket layout, lip and foot, and the slicer says 141 g and 3 h 35 min in PLA Pure:
 
 ```bash
-python build.py --out-dir /tmp/tile-tray-fit --clear 6
+python build.py --out-dir /tmp/tile-tray-fit --clear 9.5
 ```
 
 ## Changing it
@@ -52,8 +52,8 @@ python build.py --out-dir /tmp/tile-tray-fit --clear 6
 python build.py --out-dir out
 ```
 
-- `--clear`: depth of the pockets.
-- `--room`: space round each tile. More than 1.5 mm needs a lower `--wall`: 2 mm needs `--wall 1.4`.
+- `--clear`: depth of the pockets. Allow 7.5 mm a tile plus 2 mm. `--clear 77` takes ten tiles, and the slicer says 366 g and 9 h 9 min in PLA Pure.
+- `--room`: space round each tile, so a tile has twice this from side to side. More than 1.5 mm needs a lower `--wall`: 2 mm needs `--wall 1.4`.
 - `--wall`: the thinnest wall allowed between two pockets, and the thickness of the walls round the gaps. It doesn't move the pockets.
 - `--outer`: thickness of the outside walls.
 - `--fit`: gap between the lip and the foot of the tray above.
