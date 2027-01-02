@@ -65,6 +65,26 @@ class Air(unittest.TestCase):
         lines = layer(.2, *floor) + layer(.4, *floor) + ["; LAYER_HEIGHT: 0.4\n"] + layer(.6, *floor)
         self.assertEqual(in_the_air(lines), [])
 
+    def test_support_layers_between_the_parts(self):
+        # Supports with layer heights of their own: the part's layer at .6 opens with the .1 from the support layer at .5
+        floor, post = box(50, 50, 90, 90), box(120, 60, 130, 70)
+        between = ["; Z_HEIGHT: 0.5\n", "; LAYER_HEIGHT: 0.1\n", "; FEATURE: Support\n", "; LAYER_HEIGHT: 0.3\n"] + layer(.5, *post)[3:]
+        above = layer(.6, *floor)
+        above[1:3] = ["; LAYER_HEIGHT: 0.1\n", "; FEATURE: Outer wall\n", "; LAYER_HEIGHT: 0.2\n"]
+        start = layer(.2, *floor) + layer(.4, *floor) + between
+        self.assertEqual(in_the_air(start + above), [])
+        self.assertEqual(len(in_the_air(start + above + layer(.8, *floor, (160, 60, 160, 100)))), 1)
+
+    def test_thin_support_layers_between_thick_ones(self):
+        # The part in .6 layers, the supports in .1 ones: at 1.2 it still has to remember the part at .6
+        floor, post = box(50, 50, 90, 90), box(120, 60, 130, 70)
+        def thick(z, *walls):
+            lines = layer(z, *walls)
+            return lines[:1] + [f"; LAYER_HEIGHT: {.6 if z < 1 else .1}\n", lines[2], "; LAYER_HEIGHT: 0.6\n"] + lines[3:]
+        between = [line.replace("HEIGHT: 0.2", "HEIGHT: 0.1") for z in (.7, .8, .9, 1, 1.1) for line in layer(z, *post, feature="Support")]
+        self.assertEqual(in_the_air(thick(.6, *floor) + between + thick(1.2, *floor)), [])
+        self.assertEqual([found[0] for found in in_the_air(thick(.6, *post) + between + thick(1.2, *floor))], [1.2])
+
     def test_refuses_what_it_cannot_read(self):
         with self.assertRaises(ValueError):
             in_the_air(["G1 X10 Y10 E1\n"])

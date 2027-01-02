@@ -30,6 +30,7 @@ from scipy import ndimage
 CELL = 0.4                                  # mm, about one line
 TOUCH = 0.05                                # mm of height between layers that still touch
 GAP = 0.35                                  # mm a support may stop below what it holds
+TALLEST = 0.6  # the thickest layer to expect, from a 0.8 mm nozzle
 WALLS = {"Outer wall", "Inner wall", "Overhang wall"}
 SUPPORTS = {"Support", "Support interface", "Support transition"}
 SKIP = {"Custom", "Prime tower", "Skirt", "Flush", ""}
@@ -40,15 +41,18 @@ def layers(lines):
     """(z, height, walls, other plastic, supports) per layer, each of the last three a list of (x0, y0, x1, y1)."""
     x = y = 0.0
     z, height, feature, now = None, None, "", ([], [], [])
+    line_height, wall_height = None, None
     for line in lines:
         if line.startswith("; Z_HEIGHT:"):
             new = float(line.split(":")[1])
             if new != z:
                 if any(now):
-                    yield (z, height, *now)
-                z, height, now = new, None, ([], [], [])
-        elif line.startswith("; LAYER_HEIGHT:") and height is None:  # later ones in a layer are bridges' line heights
-            height = float(line.split(":")[1])
+                    yield (z, wall_height or height, *now)
+                z, height, now, wall_height = new, None, ([], [], []), None
+        elif line.startswith("; LAYER_HEIGHT:"):
+            line_height = float(line.split(":")[1])
+            if height is None:
+                height = line_height
         elif line.startswith("; FEATURE:"):
             feature = line.split(":")[1].strip()
         elif line.startswith("M82"):
@@ -60,11 +64,16 @@ def layers(lines):
             moves = (nx, ny) != (x, y) or (line[1] in "23" and ("I" in w or "J" in w))
             if height is not None and w.get("E", 0) > 0 and feature not in SKIP and moves:
                 into = now[0] if feature in WALLS else now[2] if feature in SUPPORTS else now[1]
+                # The height a layer opens with is only the step up from the one before. When the supports have
+                # layers of their own in between, the part's layer is thicker than that, and its walls say so.
+                # Overhang walls don't count: they can be bridges, whose lines are thicker than the layer.
+                if feature in ("Outer wall", "Inner wall"):
+                    wall_height = min(wall_height or line_height, line_height)
                 points = arc(x, y, nx, ny, w, line[1] == "2") if line[1] in "23" else [(x, y), (nx, ny)]
                 into.extend((*p, *q) for p, q in zip(points, points[1:]))
             x, y = nx, ny
     if any(now):
-        yield (z, height, *now)
+        yield (z, wall_height or height, *now)
 
 
 def arc(x, y, nx, ny, w, clockwise):
@@ -125,11 +134,13 @@ def in_the_air(lines, reach=8.0, lean=0.6, least=3.0, speck=4.0, bed=260.0):
         plastic = wall | draw(other, size)
         under = z - height
         # Only what reaches up to this layer holds it. A support may stop up to GAP short, to come off easily.
-        recent = [(top, solid, prop) for top, solid, prop in recent if top > under - GAP]
+        # Keep the rest for a while: after a thin support layer, a thicker layer of the part may reach down past it.
+        recent = [(top, solid, prop) for top, solid, prop in recent if top > z - TALLEST - GAP]
         if under > TOUCH:  # anything lower lies on the bed
             held = np.zeros((size, size), bool)
             for top, solid, prop in recent:
-                held |= prop | solid if top > under - TOUCH else prop
+                if top > under - GAP:
+                    held |= prop | solid if top > under - TOUCH else prop
             held = ndimage.binary_dilation(held, near, step)
             loose = wall & ~held
             if loose.any():
