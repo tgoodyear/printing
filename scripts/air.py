@@ -40,15 +40,18 @@ def layers(lines):
     """(z, height, walls, other plastic, supports) per layer, each of the last three a list of (x0, y0, x1, y1)."""
     x = y = 0.0
     z, height, feature, now = None, None, "", ([], [], [])
+    line_height, wall_height = None, None
     for line in lines:
         if line.startswith("; Z_HEIGHT:"):
             new = float(line.split(":")[1])
             if new != z:
                 if any(now):
-                    yield (z, height, *now)
-                z, height, now = new, None, ([], [], [])
-        elif line.startswith("; LAYER_HEIGHT:") and height is None:  # later ones in a layer are bridges' line heights
-            height = float(line.split(":")[1])
+                    yield (z, wall_height or height, *now)
+                z, height, now, wall_height = new, None, ([], [], []), None
+        elif line.startswith("; LAYER_HEIGHT:"):
+            line_height = float(line.split(":")[1])
+            if height is None:
+                height = line_height
         elif line.startswith("; FEATURE:"):
             feature = line.split(":")[1].strip()
         elif line.startswith("M82"):
@@ -60,11 +63,16 @@ def layers(lines):
             moves = (nx, ny) != (x, y) or (line[1] in "23" and ("I" in w or "J" in w))
             if height is not None and w.get("E", 0) > 0 and feature not in SKIP and moves:
                 into = now[0] if feature in WALLS else now[2] if feature in SUPPORTS else now[1]
+                # The height a layer opens with is only the step up from the one before. When the supports have
+                # layers of their own in between, the part's layer is thicker than that, and its walls say so.
+                # Overhang walls don't count: they can be bridges, whose lines are thicker than the layer.
+                if feature in ("Outer wall", "Inner wall"):
+                    wall_height = min(wall_height or line_height, line_height)
                 points = arc(x, y, nx, ny, w, line[1] == "2") if line[1] in "23" else [(x, y), (nx, ny)]
                 into.extend((*p, *q) for p, q in zip(points, points[1:]))
             x, y = nx, ny
     if any(now):
-        yield (z, height, *now)
+        yield (z, wall_height or height, *now)
 
 
 def arc(x, y, nx, ny, w, clockwise):
