@@ -30,6 +30,7 @@ from scipy import ndimage
 CELL = 0.4                                  # mm, about one line
 TOUCH = 0.05                                # mm of height between layers that still touch
 GAP = 0.35                                  # mm a support may stop below what it holds
+TALLEST = 0.6  # the thickest layer to expect, from a 0.8 mm nozzle
 WALLS = {"Outer wall", "Inner wall", "Overhang wall"}
 SUPPORTS = {"Support", "Support interface", "Support transition"}
 SKIP = {"Custom", "Prime tower", "Skirt", "Flush", ""}
@@ -133,11 +134,13 @@ def in_the_air(lines, reach=8.0, lean=0.6, least=3.0, speck=4.0, bed=260.0):
         plastic = wall | draw(other, size)
         under = z - height
         # Only what reaches up to this layer holds it. A support may stop up to GAP short, to come off easily.
-        recent = [(top, solid, prop) for top, solid, prop in recent if top > under - GAP]
+        # Keep the rest for a while: after a thin support layer, a thicker layer of the part may reach down past it.
+        recent = [(top, solid, prop) for top, solid, prop in recent if top > z - TALLEST - GAP]
         if under > TOUCH:  # anything lower lies on the bed
             held = np.zeros((size, size), bool)
             for top, solid, prop in recent:
-                held |= prop | solid if top > under - TOUCH else prop
+                if top > under - GAP:
+                    held |= prop | solid if top > under - TOUCH else prop
             held = ndimage.binary_dilation(held, near, step)
             loose = wall & ~held
             if loose.any():
